@@ -142,6 +142,9 @@ test('the choice: a book for each level and a Lektion for each book are remember
   assert.deepEqual([...items.keys()], ['lehre:choice']);
   assert.deepEqual(now(createChoice(storage)), ['A1', 'a1-1', 10], 'the next visit');
 
+  choice.pickLektion(second, 9);
+  choice.pickBook(first);
+  assert.deepEqual(now(), ['A1', 'a1-1', 10], 'a Lektion picked in another book leaves this one\'s alone');
   choice.pickLektion(first, null);
   assert.deepEqual(now(), ['A1', 'a1-1', null]);
 });

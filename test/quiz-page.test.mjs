@@ -181,6 +181,9 @@ test('the last answer closes the batch; with no network it waits, and its words 
   button('Beenden').listeners.click();
   await settle();
   assert.match(text(), / · 5 ohne Note/);
+  await go('#/quiz/alle');
+  assert.match(text(), /alle 6 Wörter deiner Datenbank/, 'the 15 answered ones are left out');
+  await go('#/quiz');
   assert.equal(run.items.length, 15);
 });
 

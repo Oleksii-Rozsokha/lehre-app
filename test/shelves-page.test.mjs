@@ -162,7 +162,11 @@ test('a quiz of a Lektion: the list first; a word not in his database is shown, 
   labelled('Quiz beenden').listeners.click();
   await settle();
   assert.match(text(), /Quiz · Lektion · A1\.1 L2 Im Krapfelhaus \+ Extra · noch 2 Wörter/);
-  assert.ok(button('Nächster Batch'));
+  button('Nächster Batch').listeners.click();
+  assert.match(text(), /Frage 1 von 2×.*Batch 2/, 'the two that are left, not the answered one again');
+  assert.doesNotMatch(text(), /крапфель/);
+  labelled('Quiz beenden').listeners.click();
+  await settle();
 
   // the link of another quiz leads there, not to the result that is still open
   await go('#/quiz/tag');
