@@ -1,6 +1,6 @@
 // The probe page's logic, run without a network: the page's own <script> is evaluated in a vm
 // context with a stub document, localStorage and fetch. Nothing here reaches GitHub.
-// PROBE_MUTANT=<name> breaks the page's source in one place first (run-mutants.mjs): every
+// PROBE_MUTANT=<name> breaks the page's source in one place first (tools/run-mutants.mjs): every
 // mutant must turn at least one test red, which shows the tests can fail.
 
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
-import { MUTANTS } from './mutants.mjs';
+import { MUTANTS } from '../tools/mutants.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PAGE = path.join(here, '..', 'probe', 'index.html');

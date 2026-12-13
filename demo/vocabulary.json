@@ -1,0 +1,202 @@
+[
+ {
+  "key": "der Flurb",
+  "de": "der Flurb, -e",
+  "uk": "флурб",
+  "note": "",
+  "mark": "✓✓✓",
+  "group": "noun",
+  "section": ""
+ },
+ {
+  "key": "die Mönze",
+  "de": "die Mönze, -n",
+  "uk": "мьонце",
+  "note": "",
+  "mark": "✗",
+  "group": "noun",
+  "section": ""
+ },
+ {
+  "key": "das Krapfel",
+  "de": "das Krapfel, -",
+  "uk": "крапфель",
+  "note": "",
+  "mark": "",
+  "group": "noun",
+  "section": ""
+ },
+ {
+  "key": "der Zwirbel",
+  "de": "der Zwirbel, -",
+  "uk": "цвірбель",
+  "note": "",
+  "mark": "✓",
+  "group": "noun",
+  "section": ""
+ },
+ {
+  "key": "die Schnöpfe",
+  "de": "die Schnöpfe, -n",
+  "uk": "шньопфе (щось дуже довге, щоб перевірити перенесення рядка)",
+  "note": "",
+  "mark": "✓✓",
+  "group": "noun",
+  "section": ""
+ },
+ {
+  "key": "das Glimmerhäuschenfenster",
+  "de": "das Glimmerhäuschenfenster, -",
+  "uk": "віконце блискучого будиночка",
+  "note": "",
+  "mark": "",
+  "group": "noun",
+  "section": ""
+ },
+ {
+  "key": "plimmen",
+  "de": "plimmen",
+  "uk": "плімити",
+  "note": "",
+  "mark": "✓",
+  "group": "verb",
+  "section": "",
+  "forms": "du plimmst · er plimmt"
+ },
+ {
+  "key": "ausfrötzen",
+  "de": "ausfrötzen",
+  "uk": "вифрьоцувати",
+  "note": "",
+  "mark": "✗",
+  "group": "verb",
+  "section": "",
+  "forms": "er frötzt aus · hat ausgefrötzt"
+ },
+ {
+  "key": "brölen",
+  "de": "brölen",
+  "uk": "брьолити",
+  "note": "",
+  "mark": "",
+  "group": "verb",
+  "section": ""
+ },
+ {
+  "key": "schlumpig",
+  "de": "schlumpig",
+  "uk": "шлюмпний",
+  "note": "",
+  "mark": "✓✓✓",
+  "group": "adj",
+  "section": ""
+ },
+ {
+  "key": "grünblau-ig",
+  "de": "grünblau-ig",
+  "uk": "синьо-зеленкуватий",
+  "note": "",
+  "mark": "✓✓",
+  "group": "adj",
+  "section": ""
+ },
+ {
+  "key": "fnorz",
+  "de": "fnorz",
+  "uk": "фнорцово",
+  "note": "",
+  "mark": "",
+  "group": "adv",
+  "section": ""
+ },
+ {
+  "key": "öftig",
+  "de": "öftig",
+  "uk": "частенько",
+  "note": "",
+  "mark": "✗",
+  "group": "adv",
+  "section": ""
+ },
+ {
+  "key": "wessiger",
+  "de": "wessiger",
+  "uk": "чийсь там",
+  "note": "",
+  "mark": "✓",
+  "group": "pron",
+  "section": ""
+ },
+ {
+  "key": "zwischunter",
+  "de": "zwischunter",
+  "uk": "поміж-під",
+  "note": "",
+  "mark": "",
+  "group": "prep",
+  "section": ""
+ },
+ {
+  "key": "zwölfzig",
+  "de": "zwölfzig",
+  "uk": "дванадцятдесят",
+  "note": "",
+  "mark": "✓✓✓",
+  "group": "num",
+  "section": ""
+ },
+ {
+  "key": "wieso-wann",
+  "de": "wieso-wann?",
+  "uk": "чому-коли?",
+  "note": "",
+  "mark": "✓",
+  "group": "quest",
+  "section": ""
+ },
+ {
+  "key": "jedennoch",
+  "de": "jedennoch",
+  "uk": "проте-однак",
+  "note": "",
+  "mark": "",
+  "group": "small",
+  "section": ""
+ },
+ {
+  "key": "Flurbistan",
+  "de": "Flurbistan",
+  "uk": "Флурбістан",
+  "note": "",
+  "mark": "✓✓",
+  "group": "name",
+  "section": ""
+ },
+ {
+  "key": "Wie plimmt es?",
+  "de": "Wie plimmt es?",
+  "uk": "Як плімиться?",
+  "note": "",
+  "mark": "✗",
+  "group": "phrase",
+  "section": ""
+ },
+ {
+  "key": "Ich hätte gern einen Flurb.",
+  "de": "Ich hätte gern einen Flurb.",
+  "uk": "Я хотів би флурб.",
+  "note": "",
+  "mark": "",
+  "group": "phrase",
+  "section": ""
+ },
+ {
+  "key": "Das ist ja schlumpig!",
+  "de": "Das ist ja schlumpig!",
+  "uk": "Та це ж шлюмпно!",
+  "note": "",
+  "mark": "✓",
+  "group": "phrase",
+  "section": ""
+ }
+]
