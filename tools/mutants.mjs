@@ -71,6 +71,7 @@ export const LIB_MUTANTS = {
   'csp-inline-script': ['index.html', "script-src 'self';", "script-src 'self' 'unsafe-inline';"],
   // lib/grading.js is generated: these show that its tests would see another rule
   'grading-other-near': ['lib/grading.js', 'want.length >= 6 ? 2 : 1', 'want.length >= 6 ? 3 : 1'],
+  'grading-short-near': ['lib/grading.js', 'want.length >= 6 ? 2 : 1', 'want.length >= 5 ? 2 : 1'],
   'grading-article-unsaid': ['lib/grading.js', 'notes.push("article");', ''],
   'grading-wrong-article-passes': ['lib/grading.js', 'if (his.article && his.article !== want.article) {', 'if (false) {'],
   'grading-sie-is-Sie': ['lib/grading.js', 'if (verdict === "case" && isByCase(want.rest)) {', 'if (false) {'],

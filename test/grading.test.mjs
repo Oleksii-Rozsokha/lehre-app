@@ -45,6 +45,7 @@ test('a line = three words and more in one of the accepted forms; a #sense does 
 test('the class of a typed answer', () => {
   const flurb = itemOf('der Flürb', 'noun', { de: 'der Flürb', forms: 'die Flürbe' });
   const verb = itemOf('plimmen', 'verb');
+  const short = itemOf('fnorz', 'adv');
   const rows = [
     // [typed, the question, cls, notes]
     ['der Flürb', flurb, 'match', []],
@@ -59,6 +60,11 @@ test('the class of a typed answer', () => {
     ['das Haus am See', flurb, 'check', []],
     ['', flurb, 'dontknow', []],
     ['plimen', verb, 'check', ['near']],
+    // near = two letters off in a word of six and more, one in a shorter word
+    ['plommon', verb, 'check', ['near']],
+    ['plommons', verb, 'check', []],
+    ['fnarz', short, 'check', ['near']],
+    ['fnarx', short, 'check', []],
     ['Plimmen', verb, 'match', ['case']],
   ];
 
