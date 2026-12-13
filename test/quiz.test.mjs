@@ -147,7 +147,7 @@ test('a batch is one file, a line per answer; over midnight it is one in each da
   const [only, ...none] = filesOf(run);
 
   assert.equal(none.length, 0);
-  assert.equal(only.path, `answers/2031-03-09/${SIT}-b2.jsonl`);
+  assert.equal(only.path, `answers/2031-03-09/${SIT}-b2-${run.answers[0].line.id}.jsonl`);
   assert.equal(only.to, 'a/b');
   assert.equal(only.text, `${JSON.stringify(run.answers[0].line)}\n`);
 
@@ -156,7 +156,11 @@ test('a batch is one file, a line per answer; over midnight it is one in each da
 
   const files = filesOf(run);
 
-  assert.deepEqual(files.map(file => file.path), [`answers/2031-03-09/${SIT}-b2.jsonl`, `answers/2031-03-10/${SIT}-b2.jsonl`]);
+  // each named by its own last line
+  assert.deepEqual(files.map(file => file.path), [
+    `answers/2031-03-09/${SIT}-b2-${run.answers[0].line.id}.jsonl`,
+    `answers/2031-03-10/${SIT}-b2-${run.answers[2].line.id}.jsonl`,
+  ]);
   assert.deepEqual(files.map(file => file.keys), [['eins'], ['zwei', 'drei']]);
   assert.equal(files[1].text.split('\n').length, 3);
   assert.doesNotMatch(files[1].text, /2031/, 'no date inside a file');
@@ -204,6 +208,46 @@ test('a batch of another repository is closed, never written over', () => {
   answers.saveRun(mine);
   assert.deepEqual(answers.run('c/d'), mine);
   assert.deepEqual(answers.waiting('a/b'), filesOf(other));
+});
+
+test('one batch answered on in two tabs: no answer of either is lost', () => {
+  const storage = memoryStorage();
+  const words = ['eins', 'zwei', 'drei', 'vier'].map(key => entry(key));
+  const start = answered(words, 1);
+  const [one, two] = [createAnswers(storage), createAnswers(storage)];
+  const on = (run, typed) => answerRun(run, typed, { now: new Date(2031, 2, 9, 11) });
+  const idsOf = runs => new Set(runs.flatMap(run => run.answers.map(answer => answer.line.id)));
+  const waitingIds = () =>
+    new Set(one.waiting('a/b').flatMap(file => file.text.trimEnd().split('\n').map(line => JSON.parse(line).id)));
+
+  one.saveRun(start);
+
+  // the first tab stops after two answers; the second, opened meanwhile, goes to the end
+  const first = on(start, 'x');
+  const second = on(on(on(start, 'a'), 'b'), 'c');
+
+  one.saveRun(first);
+  one.finishRun(first);
+  two.finishRun(second);
+  assert.equal(new Set(one.waiting('a/b').map(file => file.path)).size, 2, 'two files, two names');
+  assert.deepEqual(waitingIds(), idsOf([first, second]));
+
+  // the second tab writes over the kept batch, the first never answers again: its answer is not lost
+  one.waiting('a/b').forEach(file => one.settle(file.path));
+  one.saveRun(first);
+  two.saveRun(on(start, 'a'));
+  assert.deepEqual(waitingIds(), idsOf([first]));
+  one.waiting('a/b').forEach(file => one.settle(file.path));
+  one.saveRun(first);
+  one.waiting('a/b').forEach(file => one.settle(file.path));
+  two.finishRun(second);
+  assert.deepEqual(waitingIds(), idsOf([first, second]));
+
+  // one tab alone: an answer more is no reason for a file
+  one.waiting('a/b').forEach(file => one.settle(file.path));
+  one.saveRun(start);
+  one.saveRun(first);
+  assert.deepEqual(one.waiting('a/b'), []);
 });
 
 test('storage that refuses: nothing is lost while the page is open, and the page knows', () => {
@@ -290,19 +334,68 @@ test('sending: one file after another; each leaves the browser only when GitHub 
   assert.equal(sent.length, 2);
 });
 
-test('sending: «exists» means the reply to an earlier sending was lost: the file has arrived', async () => {
+test('sending: a create refused with 422 is looked into: the same text there has arrived, anything else has not', async () => {
   const answers = createAnswers(memoryStorage());
+  const refusal = new GitHubError('exists', 'Validation Failed');
+  const run = answered([entry('eins')], 1);
+  const after = answered([entry('zwei')], 1, { batch: 2 });
+  const sent = [];
+  /** what lies on GitHub under the first file's name: a text, null = nothing, an error = no answer */
+  let there;
+  const source = {
+    create: async path => {
+      if (path === filesOf(run)[0].path) {
+        throw refusal;
+      }
+    },
+    text: async path => {
+      assert.equal(path, filesOf(run)[0].path);
 
-  answers.finishRun(answered([entry('eins')], 1));
+      if (there instanceof Error) {
+        throw there;
+      }
 
-  const source = { create: async () => { throw new GitHubError('exists', 'there already'); } };
+      if (there === null) {
+        throw new GitHubError('missing', path);
+      }
 
-  assert.equal(await sendWaiting({ source, answers, to: 'a/b' }), null);
+      return there;
+    },
+  };
+  const send = async () => {
+    sent.length = 0;
+    answers.finishRun(run);
+    answers.finishRun(after);
+
+    return sendWaiting({ source, answers, to: 'a/b', onSent: file => sent.push(file.keys[0]) });
+  };
+
+  there = filesOf(run)[0].text;
+  assert.equal(await send(), null, 'the reply to an earlier sending was lost');
+  assert.deepEqual(sent, ['eins', 'zwei']);
   assert.equal(answers.waiting('a/b').length, 0);
+
+  // another text, or no file at all: the file stays, its trouble is told, and the next one still goes
+  there = '{"another":1}\n';
+  assert.equal((await send()).kind, 'differs');
+  assert.deepEqual(sent, ['zwei']);
+  assert.deepEqual(answers.waiting('a/b'), filesOf(run));
+
+  there = null;
+  assert.equal(await send(), refusal);
+  assert.deepEqual(sent, ['zwei']);
+  assert.deepEqual(answers.waiting('a/b'), filesOf(run));
+
+  // it could not be looked into: nothing is known, everything waits
+  there = new GitHubError('network', 'no net');
+  assert.equal(await send(), there);
+  assert.deepEqual(sent, []);
+  assert.equal(answers.waiting('a/b').length, 2);
+  answers.settle(filesOf(after)[0].path);
 
   // anything else keeps it, also an error that is not GitHub's
   for (const error of [new GitHubError('conflict', 'x'), new GitHubError('forbidden', 'x'), new TypeError('x')]) {
-    answers.finishRun(answered([entry('eins')], 1));
+    answers.finishRun(run);
     assert.equal(await sendWaiting({ source: { create: async () => { throw error; } }, answers, to: 'a/b' }), error);
     assert.equal(answers.waiting('a/b').length, 1);
   }

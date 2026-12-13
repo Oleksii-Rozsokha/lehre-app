@@ -103,19 +103,21 @@ export const grammarView = ({ app, actions, base, source, route, rerender, memo 
       ),
     ),
   );
-  const kept = memo.grammar.get(name);
+  // a draft and the checked book that takes its place have one name, but they are two texts
+  const textKey = `${shelf.draft ? 'draft' : 'checked'}/${name}`;
+  const kept = memo.grammar.get(textKey);
 
   if (!kept) {
     loadGrammar(source, name, shelf.draft)
-      .then(text => memo.grammar.set(name, read(text)))
-      .catch(error => memo.grammar.set(name, error))
+      .then(text => memo.grammar.set(textKey, read(text)))
+      .catch(error => memo.grammar.set(textKey, error))
       .then(rerender);
 
     return [head, books, h('section', { class: 'tile' }, h('p', { class: 'muted' }, 'Lade …'))];
   }
 
   if (kept instanceof Error) {
-    return [head, books, errorTile(kept, { onRetry: () => (memo.grammar.delete(name), rerender()) })];
+    return [head, books, errorTile(kept, { onRetry: () => (memo.grammar.delete(textKey), rerender()) })];
   }
 
   const at = Number(route[2]);

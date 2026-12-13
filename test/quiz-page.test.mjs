@@ -189,7 +189,7 @@ test('back on the net it goes: one new file of the day, every line as the PC rea
   const body = JSON.parse(put.body);
 
   assert.match(put.url, /^https:\/\/api\.github\.com\/repos\/Someone\/lehre-base\/contents\/answers\//);
-  assert.match(put.name, /^answers\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}-b1\.jsonl$/);
+  assert.match(put.name, /^answers\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}-b1-[0-9a-f-]{36}\.jsonl$/);
   assert.deepEqual(Object.keys(body).toSorted(), ['content', 'message'], 'no sha: a file there is never written over');
   assert.equal(body.message, 'answers: 15');
   assert.equal(files.get(put.name), waiting.text);
@@ -283,7 +283,11 @@ test('× ends the batch: what is answered is written down, the rest stays in the
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
   await settle();
   assert.match(text(), /Quiz 2 ist fertig/);
-  assert.equal(puts().at(-1).name, puts().at(-2).name.replace('-b1.', '-b2.'));
+
+  const [first, second] = puts().slice(-2).map(put => /\/([0-9a-f-]{36})-b(\d)-/.exec(put.name).slice(1));
+
+  assert.equal(first[0], second[0]);
+  assert.deepEqual([first[1], second[1]], ['1', '2']);
 
   // a question on the screen while the page is drawn again (an earlier quiz has just arrived): its
   // nodes are not touched, or the phone would close its keyboard
@@ -292,7 +296,7 @@ test('× ends the batch: what is answered is written down, the rest stays in the
 
   let arrive;
 
-  github.hold = new Promise(resolve => {
+  github.hold.PUT = new Promise(resolve => {
     arrive = resolve;
   });
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
@@ -309,7 +313,7 @@ test('× ends the batch: what is answered is written down, the rest stays in the
   };
   assert.equal(items.has('lehre:answers'), true, 'still on its way');
   arrive();
-  github.hold = null;
+  github.hold.PUT = null;
   await settle();
   assert.equal(items.has('lehre:answers'), false, 'arrived meanwhile');
   assert.match(text(), /Frage 1 von/);
@@ -341,11 +345,12 @@ test('a key that may not write: the answers wait and the reason is said; «Schl�
   assert.equal(items.has('lehre:token'), false);
   assert.equal(kept('lehre:answers').length, 1);
 
-  // another repository does not get them
+  // another repository does not get them; its own does, whatever the case of the name he types
   github.writing = 'ok';
 
   const before = puts().length;
-  const save = async repo => {
+  const save = async (repo, owner = 'Someone') => {
+    type('owner', owner);
     type('repo', repo);
     type('token', 'KEY-TWO');
     all(main).find(node => node.tag === 'form').listeners.submit({ preventDefault: () => {} });
@@ -354,9 +359,121 @@ test('a key that may not write: the answers wait and the reason is said; «Schl�
 
   await save('lehre-other');
   assert.equal(puts().length, before);
-  await save('lehre-base');
-  assert.equal(puts().length, before + 1, 'their own repository does, at the first connection');
+  await save('Lehre-Base', 'someone');
+  assert.equal(puts().length, before + 1, 'at the first connection');
   assert.equal(items.has('lehre:answers'), false);
+  await save('lehre-base');
+});
+
+/** makes GitHub's answers to one kind of request wait; what it returns lets them through */
+const slow = method => {
+  let release;
+
+  github.hold[method] = new Promise(resolve => {
+    release = resolve;
+  });
+
+  return () => {
+    github.hold[method] = null;
+    release();
+
+    return settle();
+  };
+};
+const save = async repo => {
+  type('repo', repo);
+  all(main).find(node => node.tag === 'form').listeners.submit({ preventDefault: () => {} });
+  await settle();
+};
+const back = async () => {
+  clock += 61 * 60 * 1000;
+  globalThis.document.visibilityState = 'visible';
+  handlers.visibilitychange();
+  await settle();
+};
+const leave = () => all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
+
+test('an answer to an older load that comes after a newer one changes nothing', async () => {
+  const words = files.get('vocabulary.json');
+
+  for (const network of ['ok', 'offline']) {
+    files.set('vocabulary.json', JSON.stringify([word('uralt')]));
+    github.network = network;
+    await go('#/einstellungen');
+
+    const arrive = slow('GET');
+
+    await save('lehre-base');
+    assert.match(status(), /Verbinde …/);
+
+    // saved once more: this load is answered at once
+    github.hold.GET = null;
+    github.network = 'ok';
+    files.set('vocabulary.json', words);
+    await save('lehre-base');
+    assert.match(status(), /Verbunden · 21 Wörter geladen\./);
+
+    await arrive();
+    assert.match(status(), /Verbunden · 21 Wörter geladen\./, `the older load, ${network}`);
+    assert.equal(kept('lehre:base').base.words.length, 21);
+  }
+});
+
+test('a quiz sent while the base is being read: its words do not come back with the older picture', async () => {
+  await go('#/quiz');
+
+  // answers/ is empty when the load looks: were a day's folder there, it would find the new file in it
+  [...files.keys()].filter(name => name.startsWith('answers/')).forEach(name => files.delete(name));
+  await back();
+
+  const count = () => Number(/(\d+)W(?:ort|örter) ohne Note/.exec(text())[1]);
+  const before = count();
+  const arrive = slow('GET');
+
+  // the load has asked for answers/ already; what it was told is on its way
+  await back();
+  github.hold.GET = null;
+  button('Quiz starten').listeners.click();
+  pass();
+  leave();
+  await settle();
+  assert.match(status(), /Gesendet\./);
+  await arrive();
+  button('Beenden').listeners.click();
+  assert.equal(count(), before - 1);
+
+  // the PC takes it in without a mark (a slip): the next reading brings the word back
+  files.delete(puts().at(-1).name);
+  await back();
+  assert.equal(count(), before);
+});
+
+test('another account while answers are on their way: they arrive, and the new one\'s own go after them', async () => {
+  const text = '{"key":"fremd"}\n';
+
+  items.set('lehre:answers', JSON.stringify([{ to: 'someone/lehre-other', path: 'answers/2031-04-03/x.jsonl', keys: ['fremd'], text }]));
+  button('Quiz starten').listeners.click();
+  pass();
+
+  const arrive = slow('PUT');
+
+  leave();
+  await settle();
+
+  const mine = puts().at(-1);
+
+  assert.match(mine.url, /\/lehre-base\//);
+  // the stand-in keeps one set of files for every repository: the other one does not hold this file
+  files.delete(mine.name);
+  await go('#/einstellungen');
+  github.hold.PUT = null;
+  await save('lehre-other');
+  assert.equal(puts().at(-1), mine, 'one sending at a time');
+  await arrive();
+  assert.match(puts().at(-1).url, /\/lehre-other\/contents\/answers\/2031-04-03\/x\.jsonl$/);
+  assert.equal(items.has('lehre:answers'), false);
+  assert.equal(mine.name in kept('lehre:base').base.answered, false, 'the old account\'s file is not noted under the new one');
+  await save('lehre-base');
 });
 
 test('the example base: a quiz to look at, nothing kept, nothing sent', async () => {

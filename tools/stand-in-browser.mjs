@@ -71,11 +71,12 @@ export const openBrowser = () => {
   const items = new Map();
   const handlers = {};
   const requests = [];
-  /** the repository's files that are not those of demo/: what a test lays there, what the page writes */
+  /** the repository's files that are not those of demo/: what a test lays there, what the page writes;
+   *  null = a file of demo/ that is gone */
   const files = new Map();
   /** network: 'ok' · 'offline' · writing: 'ok' or the status a PUT is answered with · hold: a promise
-   *  every PUT waits for (a slow network) */
-  const github = { network: 'ok', writing: 'ok', hold: null };
+   *  for the GETs or the PUTs: what is asked now is done now, but its answer arrives when that resolves */
+  const github = { network: 'ok', writing: 'ok', hold: { GET: null, PUT: null } };
 
   globalThis.localStorage = {
     getItem: key => items.get(key) ?? null,
@@ -111,8 +112,10 @@ export const openBrowser = () => {
         : [],
     );
 
-    for (const name of files.keys()) {
-      if (name.startsWith(`${folder}/`)) {
+    for (const [name, text] of files) {
+      if (text === null) {
+        names.delete(name.slice(folder.length + 1));
+      } else if (name.startsWith(`${folder}/`)) {
         const rest = name.slice(folder.length + 1).split('/');
 
         names.set(rest[0], rest.length > 1 ? 'dir' : 'file');
@@ -122,7 +125,7 @@ export const openBrowser = () => {
     return [...names].map(([name, type]) => ({ name, type }));
   };
 
-  globalThis.fetch = async (url, options = {}) => {
+  const serve = (url, options) => {
     const asked = /^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/.exec(url);
     const name = asked ? decodeURIComponent(asked[3]) : url.replace(/^demo\//, '');
     const method = options.method ?? 'GET';
@@ -138,13 +141,11 @@ export const openBrowser = () => {
     }
 
     if (method === 'PUT') {
-      await github.hold;
-
       if (github.writing !== 'ok') {
         return answer(github.writing, { message: 'refused' });
       }
 
-      if (files.has(name)) {
+      if (typeof files.get(name) === 'string') {
         return answer(422, { message: 'Invalid request.\n\n"sha" wasn\'t supplied.' });
       }
 
@@ -155,7 +156,7 @@ export const openBrowser = () => {
 
     const file = path.join(root, 'demo', name);
     const isOnDisk = fs.existsSync(file) && fs.statSync(file).isFile();
-    const text = (asked ? files.get(name) : undefined) ?? (isOnDisk ? fs.readFileSync(file, 'utf8') : null);
+    const text = asked && files.has(name) ? files.get(name) : isOnDisk ? fs.readFileSync(file, 'utf8') : null;
 
     if (text !== null) {
       return answer(
@@ -169,6 +170,25 @@ export const openBrowser = () => {
     const inside = asked ? listed(name) : [];
 
     return inside.length ? answer(200, inside) : answer(404, { message: 'Not Found' });
+  };
+
+  globalThis.fetch = async (url, options = {}) => {
+    const hold = github.hold[options.method ?? 'GET'];
+    let outcome;
+
+    try {
+      const result = serve(url, options);
+
+      outcome = () => result;
+    } catch (error) {
+      outcome = () => {
+        throw error;
+      };
+    }
+
+    await hold;
+
+    return outcome();
   };
 
   const settle = (ms = 30) => new Promise(resolve => setTimeout(resolve, ms));

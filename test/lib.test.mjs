@@ -420,7 +420,7 @@ test('github: a create sends no sha, so a file that is there is never overwritte
   const { client, calls } = clientWith(
     reply(201, { content: { sha: 'file-sha' }, commit: { sha: 'commit-sha' } }),
     reply(422, { message: 'Invalid request.\n\n"sha" wasn\'t supplied.' }),
-    reply(422, { message: 'path contains a malformed path component' }),
+    reply(422, { message: 'Validation Failed' }),
   );
 
   assert.deepEqual(await client.create('answers/2031-03-09/a-b1.jsonl', '{"key":"die Mönze"}\n', 'quiz: 1'), {
@@ -435,7 +435,7 @@ test('github: a create sends no sha, so a file that is there is never overwritte
   assert.deepEqual(Object.keys(body).sort(), ['content', 'message']);
   assert.equal(Buffer.from(body.content, 'base64').toString('utf8'), '{"key":"die Mönze"}\n');
   assert.equal(await kindOf(client.create('answers/x.jsonl', 'x', 'm')), 'exists');
-  assert.equal(await kindOf(client.create('answers//bad', 'x', 'm')), 'refused');
+  assert.equal(await kindOf(client.create('answers/x.jsonl', 'x', 'm')), 'exists', 'whatever words it comes with');
 });
 
 // --- base ---------------------------------------------------------------------------------

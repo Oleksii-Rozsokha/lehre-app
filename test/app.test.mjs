@@ -9,7 +9,7 @@ import test from 'node:test';
 
 import { all, openBrowser, root, textOf } from '../tools/stand-in-browser.mjs';
 
-const { main, items, requests, github, settle, go, button, field, type, status } = openBrowser();
+const { main, items, handlers, requests, files, github, settle, go, button, field, type, status } = openBrowser();
 
 await import('../js/app.js');
 await settle();
@@ -109,6 +109,42 @@ test('grammar: the shelves in his order; a book nobody checked is marked on its 
   await go('#/grammatik/a2-1.md/1');
   assert.deepEqual(badges(), [], 'a checked book has no mark');
 
+  await go('#/woerter');
+});
+
+test('grammar: a draft checked meanwhile: the checked book is read, never the draft\'s text without its mark', async () => {
+  const now = Date.now;
+  const checked = '# Geprüft\n\n## L1 · Neues Thema\n\nText.\n';
+  const move = () => {
+    files.set('grammar/a1-1.md', checked);
+    files.set('grammar-draft/a1-1.md', null);
+  };
+
+  // the page left open for more than an hour, on the draft
+  await go('#/grammatik/a1-1.md');
+  assert.match(textOf(main), /Entwurf · nicht geprüft/);
+  move();
+  Date.now = () => now() + 61 * 60 * 1000;
+  handlers.visibilitychange();
+  await settle();
+  Date.now = now;
+  assert.match(textOf(main), /Neues Thema/);
+  assert.doesNotMatch(textOf(main), /Entwurf|sein — бути/);
+
+  // the next visit, over a copy kept from before the move: the draft is gone, the book is there
+  files.clear();
+  await import('../js/app.js?visit=draft');
+  await settle();
+  assert.match(textOf(main), /Entwurf · nicht geprüft/);
+  move();
+  await import('../js/app.js?visit=checked');
+  await settle();
+  assert.match(textOf(main), /Neues Thema/);
+  assert.doesNotMatch(textOf(main), /Das hat nicht geklappt/);
+
+  files.clear();
+  await import('../js/app.js?visit=after');
+  await settle();
   await go('#/woerter');
 });
 

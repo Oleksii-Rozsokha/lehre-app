@@ -134,6 +134,8 @@ const KIND_TEXT = {
   network: 'Keine Verbindung zu GitHub. Prüf das Internet und versuch es noch einmal.',
   timeout: 'GitHub antwortet nicht. Versuch es noch einmal.',
   unreadable: 'Eine Datei der Datenbank ist nicht lesbar.',
+  exists: 'GitHub nimmt eine Datei mit Antworten nicht an. Sie bleibt in diesem Browser; zeig die Einzelheiten dem Chat.',
+  differs: 'Auf GitHub liegt unter diesem Namen schon eine andere Datei. Deine Antworten bleiben in diesem Browser; zeig die Einzelheiten dem Chat.',
   conflict: 'Die Datenbank wurde in diesem Moment geändert. Versuch es noch einmal.',
   server: 'GitHub hat gerade einen Fehler. Versuch es später noch einmal.',
 };

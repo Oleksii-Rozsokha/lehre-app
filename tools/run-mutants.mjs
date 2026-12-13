@@ -24,7 +24,8 @@ const run = (cwd, file, mutant) => {
     env.PROBE_MUTANT = mutant;
   }
 
-  const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', file], {
+  // a test that fails while a request hangs leaves the page's 20 s timer behind: do not wait for it
+  const result = spawnSync(process.execPath, ['--test', '--test-force-exit', '--test-reporter=tap', file], {
     cwd,
     env,
     encoding: 'utf8',
