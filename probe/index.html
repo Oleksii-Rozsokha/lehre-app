@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing loads from anywhere, and the page may talk to api.github.com only. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Проба: читання і запис приватного репозиторію</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; padding: 16px; max-width: 640px;
+    font: 18px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { margin: 0 0 16px; }
+  label { display: block; margin: 16px 0 6px; font-weight: 600; }
+  /* 18px: iOS zooms the page into any field under 16px */
+  input[type="text"], input[type="password"] {
+    width: 100%; min-height: 52px; padding: 10px 12px;
+    font: inherit; font-family: ui-monospace, Consolas, monospace;
+    border: 2px solid #888; border-radius: 10px;
+  }
+  .check { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-weight: 400; }
+  .check input { width: 26px; height: 26px; }
+  .buttons { display: grid; gap: 12px; margin: 20px 0; }
+  button {
+    width: 100%; min-height: 64px; padding: 12px;
+    font: inherit; font-weight: 700; font-size: 20px;
+    border: 0; border-radius: 12px; color: #fff; background: #1f5fbf;
+  }
+  button.write { background: #1d7a3a; }
+  button.quiet { min-height: 52px; font-size: 17px; color: inherit; background: transparent; border: 2px solid #888; }
+  button:disabled { opacity: 0.5; }
+  #storage { font-size: 15px; opacity: 0.8; margin-top: 6px; }
+  #status {
+    margin: 16px 0 8px; padding: 14px; border-radius: 10px; border: 3px solid #888;
+    font-weight: 700; font-size: 20px; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  #status.ok { border-color: #1d7a3a; }
+  #status.error { border-color: #c62828; }
+  #output {
+    margin: 0; padding: 12px; border-radius: 10px; border: 1px solid #888;
+    font: 15px/1.4 ui-monospace, Consolas, monospace;
+    white-space: pre-wrap; overflow-wrap: anywhere; min-height: 80px;
+  }
+</style>
+</head>
+<body>
+<h1>Проба</h1>
+<p>Сторінка читає і записує один приватний репозиторій вашим ключем. Ключ лишається в цьому браузері.</p>
+
+<label for="token">Ключ</label>
+<input id="token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+<label class="check"><input id="show" type="checkbox"> показати ключ</label>
+<div id="storage"></div>
+
+<label for="repo">Репозиторій (власник/назва)</label>
+<input id="repo" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="власник/назва">
+
+<label for="readPath">Що прочитати (шлях до файла)</label>
+<input id="readPath" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="README.md">
+
+<label for="writePath">Куди записати (шлях). Натисніть «Записати» двічі: вдруге той самий файл оновиться</label>
+<input id="writePath" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+
+<div class="buttons">
+  <button id="read" type="button">Прочитати</button>
+  <button id="write" type="button" class="write">Записати</button>
+  <button id="forget" type="button" class="quiet">Забути ключ</button>
+</div>
+
+<div id="status" role="status" aria-live="polite">Ще нічого не зроблено.</div>
+<pre id="output"></pre>
+
+<script>
+'use strict';
+
+// The texts he reads are Ukrainian; what goes into the repository (the commit message, the file)
+// stays English.
+
+const API = 'https://api.github.com';
+const TIMEOUT_MS = 20000;
+const KEYS = {
+  token: 'lehre-probe:token',
+  repo: 'lehre-probe:repo',
+  savedAt: 'lehre-probe:token-saved-at',
+};
+
+const el = id => document.getElementById(id);
+
+// --- pure helpers -------------------------------------------------------------------------
+
+/** Text → base64 of its UTF-8 bytes (btoa alone breaks on «ä» and on Cyrillic). */
+const toBase64 = text => {
+  let binary = '';
+
+  for (const byte of new TextEncoder().encode(text)) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return btoa(binary);
+};
+
+/** GitHub's base64 (with line breaks) → text, read as UTF-8. */
+const fromBase64 = encoded => {
+  const binary = atob(encoded.replace(/\s+/g, ''));
+  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+
+  return new TextDecoder('utf-8').decode(bytes);
+};
+
+/** «owner/repo», or the repository's address pasted whole. */
+const parseRepo = text => {
+  const found = /^(?:https?:\/\/github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
+    text.trim(),
+  );
+
+  return found ? { owner: found[1], repo: found[2] } : null;
+};
+
+const cleanPath = path =>
+  path
+    .trim()
+    .split('/')
+    .filter(Boolean)
+    .join('/');
+
+const contentsUrl = ({ owner, repo }, path) =>
+  `${API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/` +
+  cleanPath(path).split('/').map(encodeURIComponent).join('/');
+
+const pad = number => String(number).padStart(2, '0');
+
+/** 2026-01-31-140509: safe in a file name, sorts by time. */
+const stampOf = date =>
+  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-` +
+  `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+
+// --- storage (may be refused: private mode) -----------------------------------------------
+
+const stored = key => {
+  try {
+    return localStorage.getItem(key) ?? '';
+  } catch (error) {
+    return '';
+  }
+};
+
+const store = (key, value) => {
+  try {
+    if (value) {
+      localStorage.setItem(key, value);
+    } else {
+      localStorage.removeItem(key);
+    }
+
+    return null;
+  } catch (error) {
+    return String(error);
+  }
+};
+
+const showStorage = failure => {
+  const savedAt = Number(stored(KEYS.savedAt));
+
+  if (failure) {
+    el('storage').textContent = `Браузер не дав зберегти ключ: ${failure}`;
+  } else if (stored(KEYS.token) && savedAt) {
+    const days = Math.floor((Date.now() - savedAt) / 86400000);
+
+    el('storage').textContent = `Ключ збережено в цьому браузері ${days} дн. тому.`;
+  } else {
+    el('storage').textContent = 'Ключ у цьому браузері ще не збережено.';
+  }
+};
+
+const saveToken = () => {
+  const token = el('token').value.trim();
+  const before = stored(KEYS.token);
+  const failure = store(KEYS.token, token);
+
+  if (!failure && token !== before) {
+    store(KEYS.savedAt, token ? String(Date.now()) : '');
+  }
+
+  showStorage(failure);
+};
+
+// --- the screen ---------------------------------------------------------------------------
+
+const show = (kind, status, output = '') => {
+  el('status').className = kind;
+  el('status').textContent = status;
+  el('output').textContent = output;
+};
+
+// --- one request --------------------------------------------------------------------------
+
+/** Never throws: a failure of the network comes back as { network: true, error }. */
+const call = async (method, url, token, body) => {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+
+  try {
+    const response = await fetch(url, {
+      method,
+      // GitHub lets a browser cache a GET for a minute: a read right after a write would be old
+      cache: 'no-store',
+      signal: abort.signal,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await response.text();
+    let json = null;
+
+    try {
+      json = JSON.parse(text);
+    } catch (error) {
+      // not JSON: the text itself is shown
+    }
+
+    return {
+      ok: response.ok,
+      status: response.status,
+      statusText: response.statusText,
+      left: response.headers.get('x-ratelimit-remaining'),
+      text,
+      json,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      network: true,
+      error: abort.signal.aborted
+        ? `немає відповіді за ${TIMEOUT_MS / 1000} секунд`
+        : String(error),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const HINTS = {
+  401: 'Ключ неправильний, прострочений або відкликаний.',
+  403: 'Ключу це не дозволено (потрібно: Contents — read and write для цього репозиторію), або вичерпано ліміт запитів.',
+  404: 'Не знайдено. Для приватного репозиторію це також означає: ключ не має доступу до нього, або помилка в назві репозиторію чи у шляху.',
+  409: 'Конфлікт: файл змінився між читанням і записом. Натисніть кнопку ще раз.',
+  422: 'GitHub не прийняв запит (для наявного файла: немає sha або він старий).',
+};
+
+/** What the status line says in place of a code when nothing came back. */
+const codeOf = result => (result.network ? 'немає відповіді' : result.status);
+
+/** Everything a failed step said, whole: nothing is cut. */
+const failureText = (step, method, url, result) => {
+  const lines = [`Крок: ${step}`, `${method} ${url}`];
+
+  if (result.network) {
+    lines.push(
+      `GitHub не відповів: ${result.error}`,
+      'Або немає мережі, або браузер заблокував запит (CORS, блокувальник).',
+    );
+
+    return lines.join('\n');
+  }
+
+  lines.push(`HTTP ${result.status} ${result.statusText}`.trim());
+
+  if (HINTS[result.status]) {
+    lines.push(HINTS[result.status]);
+  }
+
+  if (result.left !== null && result.left !== undefined) {
+    lines.push(`Запитів лишилось на цю годину: ${result.left}`);
+  }
+
+  lines.push('GitHub відповів:', result.text || '(порожня відповідь)');
+
+  return lines.join('\n');
+};
+
+/** The fields a request needs, or a message about the first one that is missing. */
+const inputs = pathField => {
+  const token = el('token').value.trim();
+  const repo = parseRepo(el('repo').value);
+  const path = cleanPath(el(pathField).value);
+
+  if (!token) {
+    return { problem: 'Спершу введіть ключ.' };
+  }
+
+  if (!repo) {
+    return { problem: 'Репозиторій має бути у формі власник/назва.' };
+  }
+
+  if (!path) {
+    return { problem: 'Шлях порожній.' };
+  }
+
+  return { token, repo, path };
+};
+
+// --- read ---------------------------------------------------------------------------------
+
+const readFile = async () => {
+  const { problem, token, repo, path } = inputs('readPath');
+
+  if (problem) {
+    show('error', problem);
+
+    return;
+  }
+
+  const url = contentsUrl(repo, path);
+
+  show('', `Читаю ${path} …`);
+
+  const result = await call('GET', url, token);
+
+  if (!result.ok) {
+    show('error', `НЕ ПРАЦЮЄ: читання (${codeOf(result)})`, failureText('читання', 'GET', url, result));
+
+    return;
+  }
+
+  const file = result.json;
+
+  if (Array.isArray(file)) {
+    show(
+      'ok',
+      `ПРАЦЮЄ: «${path}» — папка, у ній ${file.length} (відповідь ${result.status})`,
+      file.map(item => `${item.type === 'dir' ? '[папка] ' : ''}${item.name}`).join('\n'),
+    );
+
+    return;
+  }
+
+  if (!file || file.type !== 'file' || file.encoding !== 'base64') {
+    show(
+      'error',
+      `НЕ ПРАЦЮЄ: відповідь ${result.status}, але це не файл, який сторінка вміє показати`,
+      `encoding: ${file && file.encoding}, type: ${file && file.type}, size: ${file && file.size}\n` +
+        '(файл понад 1 МБ приходить без вмісту)\n\n' +
+        result.text,
+    );
+
+    return;
+  }
+
+  show(
+    'ok',
+    `ПРАЦЮЄ: прочитано ${path}\n${file.size} байт, відповідь ${result.status}, sha ${file.sha}`,
+    fromBase64(file.content),
+  );
+};
+
+// --- write --------------------------------------------------------------------------------
+
+let writes = 0;
+
+const writeFile = async () => {
+  const { problem, token, repo, path } = inputs('writePath');
+
+  if (problem) {
+    show('error', problem);
+
+    return;
+  }
+
+  const url = contentsUrl(repo, path);
+
+  show('', `Записую ${path}: дивлюсь, чи файл уже є …`);
+
+  // an existing file is replaced only with its present sha; a new one has none
+  const before = await call('GET', url, token);
+  let sha;
+
+  if (before.ok && Array.isArray(before.json)) {
+    show('error', `НЕ ПРАЦЮЄ: «${path}» — папка, не файл`);
+
+    return;
+  }
+
+  if (before.ok) {
+    sha = before.json && before.json.sha;
+  } else if (before.status !== 404) {
+    show('error', `НЕ ПРАЦЮЄ: запис, крок 1 (${codeOf(before)})`, failureText('запис, крок 1: чи файл уже є', 'GET', url, before));
+
+    return;
+  }
+
+  writes += 1;
+
+  const text =
+    `lehre probe\nwritten at ${new Date().toISOString()}\n` +
+    `write ${writes} from this page\nперевірка: äöüß ẞ ✓ ✗\n`;
+
+  show('', `Записую ${path}: ${sha ? 'оновлюю файл' : 'створюю новий файл'} …`);
+
+  const result = await call('PUT', url, token, {
+    message: `probe: ${sha ? 'update' : 'create'} ${path}`,
+    content: toBase64(text),
+    ...(sha ? { sha } : {}),
+  });
+
+  if (!result.ok) {
+    show('error', `НЕ ПРАЦЮЄ: запис, крок 2 (${codeOf(result)})`, failureText(`запис, крок 2: ${sha ? 'оновлення' : 'створення'}`, 'PUT', url, result));
+
+    return;
+  }
+
+  const commit = result.json && result.json.commit;
+  const content = result.json && result.json.content;
+
+  // «Прочитати» now shows what was written
+  el('readPath').value = path;
+  show(
+    'ok',
+    `ПРАЦЮЄ: ${sha ? 'оновлено' : 'створено'} ${path} (відповідь ${result.status})`,
+    `коміт ${commit && commit.sha}\nsha файла ${content && content.sha}\n\n` +
+      `Записаний текст:\n${text}\nНатисніть «Прочитати», щоб прочитати його назад.`,
+  );
+};
+
+// --- wiring -------------------------------------------------------------------------------
+
+let busy = false;
+
+/** One request at a time; an unexpected error lands on the screen, never in a console only. */
+const run = async task => {
+  if (busy) {
+    return;
+  }
+
+  busy = true;
+  el('read').disabled = true;
+  el('write').disabled = true;
+
+  try {
+    await task();
+  } catch (error) {
+    show('error', 'НЕ ПРАЦЮЄ: помилка самої сторінки', String((error && error.stack) || error));
+  } finally {
+    busy = false;
+    el('read').disabled = false;
+    el('write').disabled = false;
+  }
+};
+
+el('token').value = stored(KEYS.token);
+el('repo').value = stored(KEYS.repo);
+el('writePath').value = `test/${stampOf(new Date())}.txt`;
+showStorage(null);
+
+el('token').addEventListener('input', saveToken);
+el('repo').addEventListener('input', () => store(KEYS.repo, el('repo').value.trim()));
+el('show').addEventListener('change', () => {
+  el('token').type = el('show').checked ? 'text' : 'password';
+});
+el('read').addEventListener('click', () => run(readFile));
+el('write').addEventListener('click', () => run(writeFile));
+el('forget').addEventListener('click', () => {
+  el('token').value = '';
+  saveToken();
+  show('', 'Ключ забуто в цьому браузері. (На GitHub він діє далі, доки його там не відкликати.)');
+});
+</script>
+</body>
+</html>
