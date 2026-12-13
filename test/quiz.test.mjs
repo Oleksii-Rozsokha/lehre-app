@@ -135,6 +135,40 @@ test('an answer becomes a line the PC\'s reader takes; the run goes on to the ne
   assert.equal(currentItem(third), null);
 });
 
+test('a word with two accepted forms: each is right in full, whichever article stands first', () => {
+  const said = (words, typed) => {
+    const run = answerRun(runOf(words), typed);
+
+    return { ...run.answers[0].line, item: run.items[0] };
+  };
+  const twoArticles = [entry('das Plon / der Plon', { group: 'noun' })];
+  const pair = [entry('die Flurbliche / der Flurbliche', { group: 'noun' })];
+  const facts = line => [line.cls, line.notes ?? []];
+
+  for (const [words, forms] of [[twoArticles, ['das Plon', 'der Plon']], [pair, ['die Flurbliche', 'der Flurbliche']]]) {
+    for (const form of forms) {
+      const line = said(words, form);
+
+      assert.deepEqual(facts(line), ['match', []], form);
+      assert.deepEqual(line.want, forms, 'the line still names every accepted form');
+      assert.equal(validateEvent({ v: line.v, ...line, item: undefined }).ok, true);
+    }
+  }
+
+  assert.deepEqual(facts(said(twoArticles, 'die Plon')), ['check', ['near']], 'an article that neither form has');
+  assert.deepEqual(facts(said(twoArticles, 'der plon')), ['match', ['case']], 'the form whose article fits, with its own note');
+  assert.deepEqual(facts(said(twoArticles, 'Plon')), ['match', ['article']]);
+  assert.deepEqual(facts(said(twoArticles, 'ganz anders')), ['check', []]);
+  assert.deepEqual(facts(said([entry('krapf schön / plim')], 'plin')), ['check', ['near']], 'near the second form');
+  // the form with the fewest notes, not the first that fits
+  assert.deepEqual(facts(said([entry('grösselig / größelig', { group: 'adj' })], 'größelig')), ['match', []]);
+
+  const [item] = questionsOf(twoArticles);
+  const strict = { exact: ['article', 'case'] };
+
+  assert.deepEqual(['das Plon', 'der Plon', 'die Plon', 'Plon', 'der plon'].map(typed => isRetyped(typed, item, strict)), [true, true, false, false, false]);
+});
+
 test('what the screen says: by his switches, not by the class alone', () => {
   const said = (line, switches = {}) => gradeOf({ key: 'der Flurb', ...line }, { ...grading, ...switches });
 
