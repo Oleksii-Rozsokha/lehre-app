@@ -38,6 +38,20 @@ const element = tag => ({
   append(...nodes) {
     this.children.push(...nodes);
   },
+  removeChild(node) {
+    this.children.splice(this.children.indexOf(node), 1);
+  },
+  insertBefore(node, next) {
+    if (this.children.includes(node)) {
+      this.removeChild(node);
+    }
+
+    this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, node);
+  },
+  classList: { add() {}, remove() {} },
+  /** every box is this wide: what the level card counts its place by */
+  clientWidth: 300,
+  scrollLeft: 0,
   replaceChildren(...nodes) {
     this.children = nodes;
   },
@@ -94,7 +108,26 @@ export const openBrowser = () => {
     visibilityState: 'visible',
     title: '',
   };
-  globalThis.location = { hash: '' };
+  // a movement is over in two frames
+  let frames = 0;
+
+  globalThis.requestAnimationFrame = callback => setImmediate(() => callback((frames += 1000)));
+  let address = '';
+
+  globalThis.location = {
+    get hash() {
+      return address;
+    },
+    set hash(next) {
+      const isNew = next !== address;
+
+      address = next;
+
+      if (isNew) {
+        setImmediate(() => handlers.hashchange?.());
+      }
+    },
+  };
   globalThis.window = {
     localStorage: globalThis.localStorage,
     addEventListener: (name, handler) => {
@@ -205,7 +238,6 @@ export const openBrowser = () => {
     settle,
     go: async hash => {
       globalThis.location.hash = hash;
-      handlers.hashchange();
       await settle();
     },
     find,

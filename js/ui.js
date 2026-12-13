@@ -1,7 +1,7 @@
 // Small parts every screen uses. Elements are built with textContent only: no text of the base
 // is ever read as HTML.
 
-import { stateOf } from '../lib/words.js';
+import { stateOfWord } from '../lib/words.js';
 
 /** h('a', { class: 'chip', href: '#/x', onclick: fn }, 'text', child) */
 export const h = (tag, props = {}, ...children) => {
@@ -27,11 +27,27 @@ export const h = (tag, props = {}, ...children) => {
   return node;
 };
 
+/**
+ * Puts the screen's nodes into place. A node that stood there before is not touched: taken out and put
+ * back, a field would drop the phone's keyboard and a row its place.
+ */
+export const placeNodes = (parent, nodes) => {
+  const wanted = new Set(nodes);
+
+  [...parent.children].filter(node => !wanted.has(node)).forEach(node => parent.removeChild(node));
+  nodes.forEach((node, index) => {
+    if (parent.children[index] !== node) {
+      parent.insertBefore(node, parent.children[index] ?? null);
+    }
+  });
+};
+
 export const STATE_NAMES = {
   known: 'Kann ich',
   learning: 'Lerne ich',
   missed: 'Fehler',
   fresh: 'Ohne Note',
+  unmet: 'Neu',
 };
 
 const MARK_SIGNS = { '✓✓✓': '●●●', '✓✓': '●●○', '✓': '●○○', '✗': '✗', '': '○○○' };
@@ -43,16 +59,23 @@ const MARK_WORDS = {
   '': 'ohne Note',
 };
 
-export const markPill = mark =>
-  h('span', { class: `mark mark--${stateOf(mark)}`, role: 'img', 'aria-label': MARK_WORDS[mark] }, MARK_SIGNS[mark]);
+export const markPill = word =>
+  word.isNew
+    ? h('span', { class: 'mark mark--unmet', role: 'img', 'aria-label': 'neu, noch nicht in deiner Datenbank' }, 'neu')
+    : h(
+        'span',
+        { class: `mark mark--${stateOfWord(word)}`, role: 'img', 'aria-label': MARK_WORDS[word.mark] },
+        MARK_SIGNS[word.mark],
+      );
 
 /**
- * The tile with the big number, the four-part bar and the chips that filter by state.
- * @param {{ total: number, known: number, learning: number, missed: number, fresh: number }} sum
+ * The tile with the big number, the bar and the chips that filter by state. The fifth part, the
+ * book's words he has not met, stands only where there are any.
+ * @param {{ total: number, known: number, learning: number, missed: number, fresh: number, unmet?: number }} sum
  * @param {{ caption: string, picked?: string, onPick?: (state: string) => void }} options
  */
 export const stateTile = (sum, { caption, picked, onPick }) => {
-  const states = ['known', 'learning', 'missed', 'fresh'];
+  const states = ['known', 'learning', 'missed', 'fresh', ...(sum.unmet ? ['unmet'] : [])];
   const bar = h(
     'div',
     {
@@ -97,7 +120,7 @@ export const stateTile = (sum, { caption, picked, onPick }) => {
       ? h(
           'div',
           // they wrap: «Ohne Note», his queue, must never be out of sight at the row's end
-          { class: 'chips chips--wrap' },
+          { class: 'chips chips--wrap', role: 'group', 'aria-label': 'Nach Stand' },
           chip('all', 'Alle', sum.total),
           states.map(state => chip(state, STATE_NAMES[state], sum[state])),
         )
@@ -116,14 +139,24 @@ export const stateTile = (sum, { caption, picked, onPick }) => {
  * chosen chip is in view (a Lektion at the row's end stays where he tapped it).
  */
 export const keepChosenInView = root => {
-  for (const row of root.querySelectorAll('.chips')) {
-    const chosen = row.querySelector('.chip--on');
+  for (const row of root.querySelectorAll('.chips, .books')) {
+    const chosen = row.querySelector('.chip--on, .book--on');
 
     if (chosen) {
       row.scrollLeft = Math.max(0, chosen.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2);
     }
   }
 };
+
+/** A file of the base that is there and cannot be used; its whole reason stands folded under it. */
+export const problemTile = (title, text, reason) =>
+  h(
+    'section',
+    { class: 'tile tile--bad', role: 'alert' },
+    h('h2', { class: 'tile__title' }, title),
+    h('p', {}, text),
+    h('details', {}, h('summary', {}, 'Einzelheiten'), h('pre', { class: 'detail' }, reason)),
+  );
 
 const KIND_TEXT = {
   unauthorized: 'Der Schlüssel ist falsch, abgelaufen oder widerrufen. Trag in den Einstellungen einen neuen ein.',

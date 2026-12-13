@@ -15,15 +15,11 @@ import {
 import { bookLabel, bookShelves, defaultShelf } from '../lib/books.js';
 import { parseMarkdown, spansOf, topicsOf } from '../lib/markdown.js';
 import {
-  NO_LEKTION,
   byGroup,
-  byLektion,
   counts,
   dayLabel,
-  missed,
   ofDay,
   parseWords,
-  queue,
   search,
   stateOf,
 } from '../lib/words.js';
@@ -51,7 +47,7 @@ const WORDS = [
   word('Wie plimmt es?', 'Як плімиться?', '✗', 'phrase'),
 ];
 
-test('words: a state for every mark; the four counts add up', () => {
+test('words: a state for every mark; the counts add up', () => {
   assert.deepEqual(
     ['', '✓', '✓✓', '✓✓✓', '✗'].map(stateOf),
     ['fresh', 'learning', 'learning', 'known', 'missed'],
@@ -59,23 +55,12 @@ test('words: a state for every mark; the four counts add up', () => {
 
   const sum = counts(WORDS);
 
-  assert.deepEqual(sum, { total: 7, known: 1, learning: 2, missed: 2, fresh: 2 });
-  assert.equal(sum.known + sum.learning + sum.missed + sum.fresh, sum.total);
-});
+  assert.deepEqual(sum, { total: 7, known: 1, learning: 2, missed: 2, fresh: 2, unmet: 0 });
 
-test('words: the queue is the words with no mark, minus what this device already answered', () => {
-  assert.deepEqual(
-    queue(WORDS).map(one => one.key),
-    ['das Krapfel', 'zwölfzig'],
-  );
-  assert.deepEqual(
-    queue(WORDS, new Set(['das Krapfel'])).map(one => one.key),
-    ['zwölfzig'],
-  );
-  assert.deepEqual(
-    missed(WORDS).map(one => one.key),
-    ['die Mönze', 'Wie plimmt es?'],
-  );
+  const { total, ...parts } = counts([...WORDS, word('der Neuling', 'новачок', '', 'noun', { isNew: true })]);
+
+  assert.deepEqual([parts.fresh, parts.unmet], [2, 1], 'a word he has not met is not one without a mark');
+  assert.equal(Object.values(parts).reduce((sum, count) => sum + count), total);
 });
 
 test('words: shelves by kind keep the fixed order and drop empty kinds', () => {
@@ -88,37 +73,6 @@ test('words: shelves by kind keep the fixed order and drop empty kinds', () => {
       ['num', 1],
       ['phrase', 1],
     ],
-  );
-});
-
-test('words: shelves by Lektion, in the books\' order; a word may stand on two; the rest last', () => {
-  const file = {
-    v: 1,
-    words: {
-      'der Flurb': ['A1.2 L10', 'A1.1 L2'],
-      'die Mönze': ['A2.1 L1'],
-      plimmen: ['A1.1 L2'],
-      'schön-grau': ['A1.1 L10'],
-    },
-  };
-  const shelves = byLektion(WORDS, file);
-
-  assert.deepEqual(
-    shelves.map(shelf => shelf.lektion),
-    ['A1.1 L2', 'A1.1 L10', 'A1.2 L10', 'A2.1 L1', NO_LEKTION],
-  );
-  assert.deepEqual(
-    shelves[0].words.map(one => one.key),
-    ['der Flurb', 'plimmen'],
-  );
-  assert.deepEqual(
-    shelves.at(-1).words.map(one => one.key),
-    ['das Krapfel', 'zwölfzig', 'Wie plimmt es?'],
-  );
-  // no lektion.json at all: every word on the last shelf
-  assert.deepEqual(
-    byLektion(WORDS, undefined).map(shelf => [shelf.lektion, shelf.words.length]),
-    [[NO_LEKTION, 7]],
   );
 });
 

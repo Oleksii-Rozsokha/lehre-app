@@ -30,11 +30,11 @@ const ruleOf = (note, item) =>
 const keepFocus = event => event.preventDefault();
 
 /**
- * @param {{ run: object, grading: object, onAnswer: (run: object) => void, onDone: (run: object) => void,
- *   onLeave: (run: object) => void }} options onAnswer: after every answer, before anything is shown ·
+ * @param {{ run: object, name: string, grading: object, onAnswer: (run: object) => void, onDone: (run: object) => void,
+ *   onLeave: (run: object) => void }} options name: what the quiz is over · onAnswer: after every answer, before anything is shown ·
  *   onDone: he has seen the last one · onLeave: the ×, with what is answered so far
  */
-export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
+export const questionScreen = ({ run, name, grading, onAnswer, onDone, onLeave }) => {
   let current = run;
   let item = currentItem(run);
   /** ask · done (right or a slip) · retype (the right form is typed again) */
@@ -96,6 +96,10 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
     return h('span', { class: `verdict verdict--${name}` }, `${VERDICTS[name].sign} ${VERDICTS[name].label}`);
   };
   const form = () => h('span', { class: 'quiz__form', lang: 'de' }, item.shown);
+  /** the word had an answer earlier that day, in this quiz or another one */
+  const isAgain = () => (run.again ?? []).includes(item.key);
+  const again = () =>
+    h('p', { class: 'muted small' }, 'Heute schon beantwortet: für die Note zählt nur die erste Antwort des Tages.');
 
   const drawZone = () => {
     if (phase === 'ask') {
@@ -110,7 +114,7 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
         ...grade.notes.map(one =>
           h('p', { class: 'small' }, `${ruleOf(one, item)} `, h('b', { lang: 'de' }, item.want.join(' / '))),
         ),
-        ...(grade.verdict === 'slip' ? [h('p', { class: 'muted small' }, 'Die Note wächst heute nicht.')] : []),
+        ...(isAgain() ? [again()] : grade.verdict === 'slip' ? [h('p', { class: 'muted small' }, 'Die Note wächst heute nicht.')] : []),
       );
 
       return;
@@ -142,6 +146,7 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
       ),
       h('p', { class: 'muted small' }, grade.isDontKnow ? 'Du hast „Weiß nicht“ gewählt.' : `Du hast geschrieben: „${given}“`),
       ...(grade.verdict === 'chat' ? [h('p', { class: 'muted small' }, 'Ganze Sätze prüft der Chat nach der Stunde.')] : []),
+      ...(isAgain() ? [again()] : []),
     );
   };
 
@@ -269,6 +274,7 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
           '×',
         ),
       ),
+      h('p', { class: 'quiz-head__name' }, [name, `Batch ${run.batch}`].filter(Boolean).join(' · ')),
       steps,
     ),
     h(

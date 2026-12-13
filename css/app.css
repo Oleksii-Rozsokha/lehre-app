@@ -37,6 +37,7 @@
   --btn: #17181c;
   --on-btn: #ffffff;
   --chip: #ffffff;
+  --tint: #e9ecfb;
   --blue-text: #2f49e0;
   --ok: #0b7a6b;
   --on-ok: #ffffff;
@@ -73,6 +74,7 @@
   --btn: #f2f3f5;
   --on-btn: #17181c;
   --chip: #f2f3f5;
+  --tint: #232a4d;
   --blue-text: #9dadff;
   --ok: #4cc9b5;
   --on-ok: #17181c;
@@ -98,6 +100,7 @@
     --btn: #f2f3f5;
     --on-btn: #17181c;
     --chip: #f2f3f5;
+    --tint: #232a4d;
     --blue-text: #9dadff;
     --ok: #4cc9b5;
     --on-ok: #17181c;
@@ -391,6 +394,12 @@ button {
   background: var(--line2);
 }
 
+/* a word of the book he has not met: an outline, nothing in it yet */
+.dot--unmet,
+.state__part--unmet {
+  border: 2px dashed var(--border);
+}
+
 .seg {
   display: inline-flex;
   align-self: flex-start;
@@ -415,6 +424,199 @@ button {
 .seg__part--on {
   background: var(--btn);
   color: var(--on-btn);
+}
+
+/* --- dragged with the mouse (js/drag.js) --- */
+
+.drag-x,
+.drag-y {
+  cursor: grab;
+}
+
+.drag-x {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.is-dragged,
+.is-dragged * {
+  cursor: grabbing;
+}
+
+/* --- the choice: the level card, the books, the Lektionen --- */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.level {
+  overflow: hidden;
+  border-radius: var(--r-tile);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.level__strip {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+
+.level__strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* with the snapping on, a drag and the arrows' movement would jerk */
+.level__strip.is-dragged,
+.level__strip.is-moving {
+  scroll-snap-type: none;
+}
+
+.level__one {
+  flex: 0 0 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 104px;
+  padding: 20px 26px 8px;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.level__label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.level__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.level__name {
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.level__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 14px 12px;
+}
+
+.level__arrow {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(23, 24, 28, 0.12);
+  color: inherit;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.level__arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.level :focus-visible {
+  outline-color: var(--on-accent);
+}
+
+.level__dots {
+  display: flex;
+  gap: 8px;
+}
+
+.level__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(23, 24, 28, 0.3);
+}
+
+.level__dot--on {
+  background: var(--on-accent);
+}
+
+.books {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.books::-webkit-scrollbar {
+  display: none;
+}
+
+.book {
+  flex: 0 0 200px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 76px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  text-align: left;
+}
+
+.book--on {
+  background: var(--btn);
+  color: var(--on-btn);
+}
+
+.book__title {
+  font-weight: 700;
+}
+
+.book__sub {
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .books--in .book {
+    animation: book-in 0.3s ease both;
+  }
+
+  .books--in .book:nth-child(2) {
+    animation-delay: 0.07s;
+  }
+
+  .books--in .book:nth-child(n + 3) {
+    animation-delay: 0.14s;
+  }
+}
+
+@keyframes book-in {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+
+/* a row cut by the screen's edge reads as «there is more» only when its focus ring is not cut too */
+.books :focus-visible,
+.chips :focus-visible,
+.picks__row :focus-visible {
+  outline-offset: -3px;
 }
 
 /* --- the state of the words --- */
@@ -460,6 +662,101 @@ button {
 }
 
 /* --- the word list --- */
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pill {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--r-pill);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pill--on {
+  border-color: var(--btn);
+  background: var(--btn);
+  color: var(--on-btn);
+}
+
+.pill--dashed {
+  border-style: dashed;
+}
+
+.pill__x {
+  margin-left: 8px;
+}
+
+.tools__order {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-left: auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tools__sign {
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-card);
+  background: var(--bg);
+}
+
+.panel--wrap {
+  flex-flow: row wrap;
+  gap: 6px;
+}
+
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.picks__name {
+  flex: 0 0 64px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.picks__row {
+  flex: 1 1 200px;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.picks__row::-webkit-scrollbar {
+  display: none;
+}
 
 .search {
   display: flex;
@@ -583,6 +880,271 @@ button {
   color: var(--ink);
 }
 
+.mark--unmet {
+  border: 1.5px dashed var(--border);
+  letter-spacing: 0;
+}
+
+/* --- the quiz's door --- */
+
+.door {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.door__name {
+  margin: 4px 8px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.lektionen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lektion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px;
+  gap: 2px;
+  border-radius: var(--r-small);
+}
+
+.lektion--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* the Lektion chosen in the Wörterbuch */
+.lektion--on {
+  outline: 2px solid var(--blue-text);
+}
+
+.lektion__main,
+.lektion__side {
+  min-height: 56px;
+  text-decoration: none;
+}
+
+.lektion__main {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  padding: 6px 12px 6px 14px;
+  border-radius: var(--r-small) 0 0 var(--r-small);
+  background: var(--soft);
+}
+
+.lektion--single .lektion__main {
+  border-radius: var(--r-small);
+}
+
+.lektion__n {
+  font-weight: 700;
+  color: var(--blue-text);
+}
+
+.lektion__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  min-width: 0;
+}
+
+.lektion__name {
+  min-width: 0;
+  font-weight: 600;
+  hyphens: auto;
+}
+
+.lektion__count {
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.lektion__side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 0 var(--r-small) var(--r-small) 0;
+  background: var(--tint);
+}
+
+.lektion__extra {
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--blue-text);
+}
+
+/* nothing to ask here: the words stay readable, the colour of a button goes */
+.lektion__main--none,
+.lektion__side--none {
+  background: transparent;
+}
+
+.lektion__main--none .lektion__n,
+.lektion__side--none .lektion__extra {
+  color: var(--muted);
+}
+
+.lektion__main--none .lektion__name,
+.lektion__side--none .lektion__extra {
+  font-weight: 400;
+}
+
+.door__side {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 16px;
+}
+
+.gate {
+  flex: 1 1 260px;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.gate--blue {
+  background: var(--blue);
+  color: var(--on-blue);
+}
+
+.gate__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gate__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.gate--blue .gate__name {
+  color: inherit;
+}
+
+.gate__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gate__count {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+}
+
+.gate__number {
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.gate__open {
+  min-height: 48px;
+  margin-left: auto;
+  font-weight: 700;
+}
+
+.gate--blue .gate__open {
+  background: #ffffff;
+  color: #17181c;
+}
+
+.gate--blue :focus-visible {
+  outline-color: var(--on-blue);
+}
+
+/* --- the word list before a quiz --- */
+
+.back {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.onhero {
+  color: var(--hero-muted);
+}
+
+.start {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.start__text {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.start__title {
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+
+.asked {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* a long list scrolls inside itself: what stands under it, and the button above it, stay near */
+.drag-y {
+  max-height: min(564px, 62vh);
+  overflow-y: auto;
+  border-radius: var(--r-small);
+  scrollbar-width: none;
+}
+
+.drag-y::-webkit-scrollbar {
+  display: none;
+}
+
+.asked__one {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: var(--r-small);
+  background: var(--soft);
+}
+
+.asked__n {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 /* --- the quiz --- */
 
 .tile--hero {
@@ -648,6 +1210,16 @@ button {
 .quiz-head__count {
   flex: 1;
   font-size: 14px;
+  white-space: nowrap;
+  color: var(--hero-muted);
+}
+
+.quiz-head__name {
+  margin-top: -6px;
+  padding-right: 12px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--hero-muted);
 }
@@ -842,8 +1414,19 @@ button {
   color: var(--on-hero);
 }
 
-.result {
+.ended {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ended .btn {
+  flex: 1 1 140px;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
@@ -860,6 +1443,13 @@ button {
 
 .result__uk {
   font-weight: 600;
+}
+
+.result__change {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--muted);
 }
 
 /* --- grammar --- */
@@ -1026,6 +1616,25 @@ button {
   height: 24px;
 }
 
+/* --- the narrowest phones: a title's long word must not break in the middle --- */
+
+@media (max-width: 360px) {
+  .lektion {
+    grid-template-columns: minmax(0, 1fr) 82px;
+  }
+
+  .lektion__main {
+    grid-template-columns: 22px minmax(0, 1fr);
+    column-gap: 8px;
+    padding: 6px 6px 6px 12px;
+    font-size: 15px;
+  }
+
+  .lektion__side {
+    padding: 6px 8px;
+  }
+}
+
 /* --- wider screens --- */
 
 @media (min-width: 480px) {
@@ -1047,7 +1656,7 @@ button {
 @media (min-width: 768px) {
   body {
     display: grid;
-    grid-template-columns: 104px minmax(0, 1fr);
+    grid-template-columns: 120px minmax(0, 1fr);
     align-items: start;
   }
 
@@ -1076,6 +1685,19 @@ button {
 
   .rail__item {
     display: flex;
+  }
+
+  .door {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .door__lektionen {
+    flex: 2 1 420px;
+  }
+
+  .door__side {
+    flex: 1 1 280px;
   }
 
   .main {

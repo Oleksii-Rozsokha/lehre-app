@@ -1,0 +1,54 @@
+[
+ {
+  "n": 1,
+  "title": "Zwirbelzeit",
+  "words": [
+   {
+    "key": "der Zwirbel",
+    "de": "der Zwirbel, -",
+    "uk": "цвірбель",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "verknörzen",
+    "de": "verknörzen",
+    "uk": "перекньорцати",
+    "uk_src": "book",
+    "group": "verb",
+    "page": 10
+   },
+   {
+    "key": "die Zwunge",
+    "de": "die Zwunge, -n",
+    "uk": "цвунге",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   }
+  ]
+ },
+ {
+  "n": 2,
+  "title": "Das Glimmerhaus",
+  "words": [
+   {
+    "key": "das Glimmerhäuschenfenster",
+    "de": "das Glimmerhäuschenfenster, -",
+    "uk": "віконце блискучого будиночка",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 11
+   },
+   {
+    "key": "glimmerig",
+    "de": "glimmerig",
+    "uk": "блискучкуватий",
+    "uk_src": "book",
+    "group": "adj",
+    "page": 11
+   }
+  ]
+ }
+]

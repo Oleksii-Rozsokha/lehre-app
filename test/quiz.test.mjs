@@ -11,13 +11,15 @@ import { GitHubError } from '../lib/github.js';
 import { validateEvent } from '../lib/grading.js';
 import {
   answerRun,
+  askedOf,
   countsOf,
   currentItem,
   filesOf,
   gradeOf,
   isFilled,
   isRetyped,
-  pickBatch,
+  leftOf,
+  orderOf,
   questionsOf,
   startRun,
 } from '../lib/quiz.js';
@@ -30,7 +32,7 @@ const SIT = '1b4e28ba-2fa1-4d1b-883f-0016d3cca427';
 
 // --- which words --------------------------------------------------------------------------
 
-test('the quiz asks words with no mark, none that is hidden, and none whose answer could not be written down', () => {
+test('the quiz asks every word once, the learned ones too, and none whose answer could not be written down', () => {
   const words = [
     entry('a'),
     entry('b', { mark: '✓' }),
@@ -38,10 +40,11 @@ test('the quiz asks words with no mark, none that is hidden, and none whose answ
     entry('d'),
     entry('e', { uk: ' ' }),
     entry('f'.repeat(101)),
+    entry('g', { mark: '✓✓✓' }),
+    entry('a'),
   ];
 
-  assert.deepEqual(keysOf(questionsOf(words)), ['a', 'd']);
-  assert.deepEqual(keysOf(questionsOf(words, new Set(['a']))), ['d']);
+  assert.deepEqual(keysOf(questionsOf(words)), ['a', 'b', 'c', 'd', 'g']);
 });
 
 test('the order: the newest day first, by chance inside a day, no day after them, «to learn» last', () => {
@@ -54,28 +57,58 @@ test('the order: the newest day first, by chance inside a day, no day after them
   const order = seed => {
     let at = seed;
 
-    return keysOf(pickBatch(questions, days, { random: () => draws[at++ % draws.length] }));
+    return keysOf(orderOf(questions, { days, random: () => draws[at++ % draws.length] }));
   };
 
   assert.deepEqual(order(0), ['neu2', 'neu3', 'neu1', 'alt1', 'alt2', 'ohne1', 'ohne2', 'lern']);
   assert.deepEqual(order(0).toSorted(), order(3).toSorted());
   assert.notDeepEqual(order(0), order(3), 'another draw, another order');
-  assert.deepEqual(keysOf(pickBatch(questions, days, { size: 3, random: () => 0 })), ['neu1', 'neu2', 'neu3']);
 });
 
-test('a batch is 15 words; older days are read only while it is not full', () => {
+test('the order: after the words with no mark the others, the weakest first; what is answered already, last', () => {
+  const questions = questionsOf([
+    entry('drei', { mark: '✓✓✓' }),
+    entry('zwei', { mark: '✓✓' }),
+    entry('eins', { mark: '✓' }),
+    entry('fehler', { mark: '✗' }),
+    entry('fehler-lern', { mark: '✗', note: 'вивчити' }),
+    entry('lern', { note: 'вивчити' }),
+    entry('heute'),
+    entry('ohne'),
+  ]);
+
+  assert.deepEqual(
+    keysOf(orderOf(questions, { answered: new Set(['heute']), days: [['drei', 'ohne']], random: () => 0 })),
+    ['ohne', 'lern', 'fehler', 'fehler-lern', 'eins', 'zwei', 'drei', 'heute'],
+  );
+});
+
+test('the next batch of a quiz asks what its earlier ones have not', () => {
+  const questions = questionsOf(names(1, 40).map(key => entry(key)));
+  const answer = (run, count) => (count ? answer(answerRun(run, 'x'), count - 1) : run);
+  const first = answer(startRun({ items: questions.slice(0, 15), to: 'a/b' }), 15);
+  const second = answer(startRun({ items: questions.slice(15, 30), to: 'a/b', asked: askedOf(first), batch: 2 }), 2);
+
+  assert.deepEqual(keysOf(leftOf(questions, first)), names(16, 40));
+  assert.deepEqual(keysOf(leftOf(questions, second)), names(18, 40), 'broken off after two: the other 13 are still to come');
+  // a batch begun by an older version of the page knows no earlier ones
+  assert.equal(leftOf(questions, { ...first, asked: undefined }).length, 25);
+});
+
+test('older days are read only while a batch is not full, and only for words with no mark', () => {
   const questions = questionsOf(names(1, 40).map(key => entry(key)));
 
-  assert.equal(pickBatch(questions, []).length, 15);
+  assert.equal(isFilled(questions, []), false);
+  assert.equal(isFilled([...questions.slice(0, 15), ...questionsOf(names(50, 90).map(key => entry(key, { mark: '✓' })))], []), true, 'all of them are asked: no order to read for');
   assert.equal(isFilled(questions, [names(1, 14)]), false);
   assert.equal(isFilled(questions, [names(1, 14), names(15, 15)]), true);
   assert.equal(isFilled(questions, [names(1, 14), names(1, 14)]), false, 'a word counts once');
-  assert.equal(isFilled(questionsOf([...names(1, 14).map(key => entry(key)), entry('lern', { note: 'вивчити' })]), [[...names(1, 14), 'lern']]), false);
+  assert.equal(isFilled(questionsOf([...names(1, 15).map(key => entry(key)), entry('lern', { note: 'вивчити' })]), [[...names(1, 14), 'lern']]), false);
 });
 
 // --- an answer ----------------------------------------------------------------------------
 
-const runOf = (words, more) => startRun({ items: pickBatch(questionsOf(words), [], { random: () => 0 }), to: 'a/b', sit: SIT, ...more });
+const runOf = (words, more) => startRun({ items: orderOf(questionsOf(words), { random: () => 0 }).slice(0, 15), to: 'a/b', sit: SIT, ...more });
 
 test('an answer becomes a line the PC\'s reader takes; the run goes on to the next word', () => {
   const first = runOf([entry('der Flurb', { group: 'noun' }), entry('plimmen')]);

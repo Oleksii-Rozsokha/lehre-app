@@ -1,0 +1,217 @@
+[
+ {
+  "n": 1,
+  "title": "Flurb und Mönze",
+  "words": [
+   {
+    "key": "der Flurb",
+    "de": "der Flurb, -e",
+    "uk": "флурб",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "die Mönze",
+    "de": "die Mönze, -n",
+    "uk": "мьонце",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "plimmen",
+    "de": "plimmen",
+    "uk": "плімити",
+    "uk_src": "book",
+    "group": "verb",
+    "page": 10
+   },
+   {
+    "key": "der Ackel",
+    "de": "der Ackel, -n",
+    "uk": "вигадане слово 1",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "die Bömmel",
+    "de": "die Bömmel, -n",
+    "uk": "вигадане слово 2",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "das Dunster",
+    "de": "das Dunster, -n",
+    "uk": "вигадане слово 3",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "der Eulfe",
+    "de": "der Eulfe, -n",
+    "uk": "вигадане слово 4",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "die Friemel",
+    "de": "die Friemel, -n",
+    "uk": "вигадане слово 5",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "das Grolle",
+    "de": "das Grolle, -n",
+    "uk": "вигадане слово 6",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "der Hümpel",
+    "de": "der Hümpel, -n",
+    "uk": "вигадане слово 7",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "die Jaffe",
+    "de": "die Jaffe, -n",
+    "uk": "вигадане слово 8",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "das Knuspel",
+    "de": "das Knuspel, -n",
+    "uk": "вигадане слово 9",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "der Lörre",
+    "de": "der Lörre, -n",
+    "uk": "вигадане слово 10",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "die Muffer",
+    "de": "die Muffer, -n",
+    "uk": "вигадане слово 11",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "das Nöckel",
+    "de": "das Nöckel, -n",
+    "uk": "вигадане слово 12",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "der Pieze",
+    "de": "der Pieze, -n",
+    "uk": "вигадане слово 13",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "die Quarre",
+    "de": "die Quarre, -n",
+    "uk": "вигадане слово 14",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "das Rumsel",
+    "de": "das Rumsel, -n",
+    "uk": "вигадане слово 15",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   },
+   {
+    "key": "der Sülfe",
+    "de": "der Sülfe, -n",
+    "uk": "вигадане слово 16",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 10
+   }
+  ]
+ },
+ {
+  "n": 2,
+  "title": "Im Krapfelhaus",
+  "words": [
+   {
+    "key": "das Krapfel",
+    "de": "das Krapfel, -",
+    "uk": "крапфель",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 11
+   },
+   {
+    "key": "schlumpig",
+    "de": "schlumpig",
+    "uk": "шлюмпний",
+    "uk_src": "book",
+    "group": "adj",
+    "page": 11
+   },
+   {
+    "key": "der Trullerich",
+    "de": "der Trullerich, -e",
+    "uk": "трулерих",
+    "uk_src": "book",
+    "group": "noun",
+    "page": 11
+   },
+   {
+    "key": "knörzen",
+    "de": "knörzen",
+    "uk": "кньорцати",
+    "uk_src": "book",
+    "group": "verb",
+    "page": 11
+   }
+  ]
+ },
+ {
+  "n": 3,
+  "title": "Ein Titel, der sehr lang ist und zwei Zeilen braucht",
+  "words": [
+   {
+    "key": "Guten Plimm!",
+    "de": "Guten Plimm!",
+    "uk": "Доброго пліму!",
+    "uk_src": "book",
+    "group": "phrase",
+    "page": 12
+   }
+  ]
+ },
+ {
+  "n": 4,
+  "title": "Ohne Wörter",
+  "words": []
+ }
+]
