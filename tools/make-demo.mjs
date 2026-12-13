@@ -1,0 +1,145 @@
+// Writes demo/: an example base of INVENTED words in the base's form, for a look at the page with
+// no token and for work on it without GitHub. `node tools/make-demo.mjs`. No real word list here.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const demo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'demo');
+const word = (key, de, uk, mark, group, note = '', forms) => ({
+  key,
+  de,
+  uk,
+  note,
+  mark,
+  group,
+  section: '',
+  ...(forms ? { forms } : {}),
+});
+
+const vocabulary = [
+  word('der Flurb', 'der Flurb, -e', 'флурб', '✓✓✓', 'noun'),
+  word('die Mönze', 'die Mönze, -n', 'мьонце', '✗', 'noun'),
+  word('das Krapfel', 'das Krapfel, -', 'крапфель', '', 'noun'),
+  word('der Zwirbel', 'der Zwirbel, -', 'цвірбель', '✓', 'noun'),
+  word('die Schnöpfe', 'die Schnöpfe, -n', 'шньопфе (щось дуже довге, щоб перевірити перенесення рядка)', '✓✓', 'noun'),
+  word('das Glimmerhäuschenfenster', 'das Glimmerhäuschenfenster, -', 'віконце блискучого будиночка', '', 'noun'),
+  word('plimmen', 'plimmen', 'плімити', '✓', 'verb', '', 'du plimmst · er plimmt'),
+  word('ausfrötzen', 'ausfrötzen', 'вифрьоцувати', '✗', 'verb', '', 'er frötzt aus · hat ausgefrötzt'),
+  word('brölen', 'brölen', 'брьолити', '', 'verb'),
+  word('schlumpig', 'schlumpig', 'шлюмпний', '✓✓✓', 'adj'),
+  word('grünblau-ig', 'grünblau-ig', 'синьо-зеленкуватий', '✓✓', 'adj'),
+  word('fnorz', 'fnorz', 'фнорцово', '', 'adv'),
+  word('öftig', 'öftig', 'частенько', '✗', 'adv'),
+  word('wessiger', 'wessiger', 'чийсь там', '✓', 'pron'),
+  word('zwischunter', 'zwischunter', 'поміж-під', '', 'prep'),
+  word('zwölfzig', 'zwölfzig', 'дванадцятдесят', '✓✓✓', 'num'),
+  word('wieso-wann', 'wieso-wann?', 'чому-коли?', '✓', 'quest'),
+  word('jedennoch', 'jedennoch', 'проте-однак', '', 'small'),
+  word('Flurbistan', 'Flurbistan', 'Флурбістан', '✓✓', 'name'),
+  word('Wie plimmt es?', 'Wie plimmt es?', 'Як плімиться?', '✗', 'phrase'),
+  word('Ich hätte gern einen Flurb.', 'Ich hätte gern einen Flurb.', 'Я хотів би флурб.', '', 'phrase'),
+  word('Das ist ja schlumpig!', 'Das ist ja schlumpig!', 'Та це ж шлюмпно!', '✓', 'phrase'),
+];
+const instructions = [
+  word('Plimmen Sie.', 'Plimmen Sie.', 'Плімте.', '✓✓✓', 'instr'),
+  word('Brölen Sie zu zweit.', 'Brölen Sie zu zweit.', 'Брьольте вдвох.', '', 'instr'),
+];
+const lektion = {
+  v: 1,
+  words: {
+    'der Flurb': ['A1.1 L1'],
+    'die Mönze': ['A1.1 L1', 'A1.2 L9'],
+    plimmen: ['A1.1 L1'],
+    'Wie plimmt es?': ['A1.1 L1'],
+    'das Krapfel': ['A1.1 L2'],
+    schlumpig: ['A1.1 L2'],
+    zwölfzig: ['A1.1 L2'],
+    ausfrötzen: ['A1.2 L9'],
+    öftig: ['A1.2 L9'],
+    'der Zwirbel': ['A2.1 L1'],
+    'die Schnöpfe': ['A2.1 L1'],
+    brölen: ['A2.1 L2'],
+    'das Glimmerhäuschenfenster': ['A2.1 L2'],
+    'Plimmen Sie.': ['A1.1 L1'],
+  },
+};
+const days = {
+  '2031-03-09.json': ['der Flurb', 'die Mönze', 'plimmen', 'Wie plimmt es?', 'das Krapfel', 'schlumpig', 'zwölfzig', 'Plimmen Sie.'],
+  '2031-03-12.json': ['ausfrötzen', 'öftig', 'der Zwirbel', 'die Schnöpfe', 'wessiger', 'Flurbistan'],
+  '2031-03-16.json': ['brölen', 'das Glimmerhäuschenfenster', 'fnorz', 'zwischunter', 'jedennoch', 'Brölen Sie zu zweit.'],
+};
+const grammar = `# Beispielbuch A2.1 — граматика (вигаданий приклад)
+
+Це приклад із вигаданими словами: так виглядатиме конспект граматики. Кожна пара прикладу:
+німецький рядок, під ним український.
+
+---
+
+## L1 · plimmen — дієслово на другому місці
+
+**Що це:** у звичайному реченні дієслово стоїть на 2-му місці.
+
+**Правило:** на 1-му місці може стояти що завгодно, дієслово лишається другим.
+
+| 1-ше місце | Дієслово (2-ге) | Підмет | Коли | Де | Решта |
+|---|---|---|---|---|---|
+| Ich | plimme | — | heute | im Flurb | sehr gern. |
+| Heute | plimme | ich | — | im Flurb | sehr gern. |
+| Im Flurb | plimmt | die Mönze | am Abend | — | nie. |
+
+**Приклади:**
+
+Ich plimme heute im Flurb.
+Я сьогодні плімлю у флурбі.
+
+Heute plimmt die Mönze nicht.
+Сьогодні мьонце не плімить.
+
+**Увага:** після **jedennoch** порядок не змінюється.
+
+- Jedennoch ich plimme. — так
+- Jedennoch plimme ich. — ні
+
+---
+
+## L1 · der, die, das — рід слова
+
+**Що це:** кожен іменник має рід; його показує артикль.
+
+| Рід | Артикль | Приклад |
+|---|---|---|
+| чоловічий | der | der Flurb |
+| жіночий | die | die Mönze |
+| середній | das | das Krapfel |
+
+---
+
+## L2 · ausfrötzen — відокремлюваний префікс
+
+**Правило:** префікс іде в кінець речення.
+
+Er frötzt den Zwirbel aus.
+Він вифрьоцовує цвірбель.
+`;
+
+const write = (name, value) => {
+  const file = path.join(demo, name);
+
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, typeof value === 'string' ? value : `${JSON.stringify(value, null, 1)}\n`);
+};
+
+write('vocabulary.json', vocabulary);
+write('instructions.json', instructions);
+write('lektion.json', lektion);
+write('grading.json', { v: 1, case: 'slip', article: 'slip', umlaut: 'right', near: 'slip', other: 'mistake', slip: 'hold' });
+write('days/index.json', Object.keys(days));
+
+for (const [name, keys] of Object.entries(days)) {
+  write(`days/${name}`, keys);
+}
+
+write('grammar/index.json', ['a2-1.md']);
+write('grammar/a2-1.md', grammar);
+console.log(`demo: ${vocabulary.length} words, ${instructions.length} instructions, ${Object.keys(days).length} days`);

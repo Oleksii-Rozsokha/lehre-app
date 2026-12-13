@@ -1,7 +1,7 @@
 // Runs the tests once clean and once per mutant, one process after another. A clean run must be
 // green; every mutant must be red (a failed or a cancelled test). `node tools/run-mutants.mjs`.
 // (It lives in tools/: `node --test test/` runs every file of test/ as a test.)
-// The probe's mutants are applied in memory (PROBE_MUTANT); lib's on a copy of this folder.
+// The probe's mutants are applied in memory (PROBE_MUTANT); the others on a copy of this folder.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -79,15 +79,14 @@ for (const name of Object.keys(MUTANTS)) {
   report(name, run(root, 'test/probe.test.mjs', name));
 }
 
-clean('test/lib.test.mjs');
+clean('test/');
 
 for (const [name, [file, from, to]] of Object.entries(LIB_MUTANTS)) {
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'lehre-app-mutant-'));
 
   try {
-    for (const folder of ['lib', 'test', 'tools']) {
-      fs.cpSync(path.join(root, folder), path.join(copy, folder), { recursive: true });
-    }
+    // the whole folder but git's: a test may read any file of it (the probe page, demo/)
+    fs.cpSync(root, copy, { recursive: true, filter: from => path.basename(from) !== '.git' });
 
     const target = path.join(copy, file);
     const source = fs.readFileSync(target, 'utf8');
@@ -99,7 +98,7 @@ for (const [name, [file, from, to]] of Object.entries(LIB_MUTANTS)) {
     }
 
     fs.writeFileSync(target, source.replace(from, () => to));
-    report(name, run(copy, 'test/lib.test.mjs', null));
+    report(name, run(copy, 'test/', null));
   } finally {
     fs.rmSync(copy, { recursive: true, force: true });
   }

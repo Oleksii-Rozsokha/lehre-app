@@ -21,8 +21,8 @@ export const MUTANTS = {
   'no-timeout': ['setTimeout(() => abort.abort(), TIMEOUT_MS)', 'setTimeout(() => {}, TIMEOUT_MS)'],
 };
 
-// The same for lib/: [file, the text as it stands, what replaces it]. run-mutants.mjs applies
-// each to a copy of this folder and runs test/lib.test.mjs there.
+// The same for lib/ and js/: [file, the text as it stands, what replaces it]. run-mutants.mjs
+// applies each to a copy of this folder and runs every test there.
 export const LIB_MUTANTS = {
   'queue-asks-twice': ['lib/words.js', "word.mark === '' && !sent.has(word.key)", "word.mark === ''"],
   'missed-is-learning': ['lib/words.js', "words.filter(word => word.mark === '✗')", "words.filter(word => word.mark === '✓')"],
@@ -48,4 +48,11 @@ export const LIB_MUTANTS = {
   'exists-unknown': ['lib/github.js', "if (status === 422 && method === 'PUT' && /\\bsha\\b/i.test(body)) {", 'if (false) {'],
   'lib-no-timeout': ['lib/github.js', 'setTimeout(() => abort.abort(), timeoutMs)', 'setTimeout(() => {}, timeoutMs)'],
   'latin1-file': ['lib/github.js', "return new TextDecoder('utf-8').decode(bytes);", 'return binary;'],
+  'any-failure-is-optional': ['lib/base.js', "if (error instanceof GitHubError && error.kind === 'missing') {", 'if (true) {'],
+  'oldest-day-first': ['lib/base.js', '.sort().reverse()', '.sort()'],
+  'foreign-copy-taken': ['lib/base.js', 'kept?.v !== 1 || ', ''],
+  'index-is-a-day': ['lib/base.js', 'days.filter(name => DAY_FILE.test(name))', 'days'],
+  'h-one-level': ['js/ui.js', 'children.flat(Infinity)', 'children.flat()'],
+  'h-keeps-null': ['js/ui.js', 'child !== null && ', ''],
+  'bar-of-nothing': ['js/ui.js', '.filter(state => sum[state] > 0)', ''],
 };

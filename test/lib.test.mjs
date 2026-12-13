@@ -436,3 +436,144 @@ test('github: a create sends no sha, so a file that is there is never overwritte
   assert.equal(await kindOf(client.create('answers/x.jsonl', 'x', 'm')), 'exists');
   assert.equal(await kindOf(client.create('answers//bad', 'x', 'm')), 'refused');
 });
+
+// --- base ---------------------------------------------------------------------------------
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  dropCache,
+  folderSource,
+  githubSource,
+  loadBase,
+  loadDay,
+  loadGrammar,
+  readCache,
+  saveCache,
+} from '../lib/base.js';
+
+const DEMO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'demo');
+
+/** fetch over the demo folder on disk: what a static server would answer */
+const diskFetch = (hide = []) => async url => {
+  const file = path.join(DEMO, url.replace(/^demo\//, ''));
+
+  if (hide.some(name => url.endsWith(name)) || !fs.existsSync(file)) {
+    return { ok: false, status: 404, text: async () => 'not here' };
+  }
+
+  return { ok: true, status: 200, text: async () => fs.readFileSync(file, 'utf8') };
+};
+
+test('base: the example base loads whole through a folder source', async () => {
+  const source = folderSource('demo', diskFetch());
+  const base = await loadBase(source);
+
+  assert.equal(base.words.length, 22);
+  assert.equal(base.instructions.length, 2);
+  assert.deepEqual(base.days, ['2031-03-16.json', '2031-03-12.json', '2031-03-09.json']);
+  assert.deepEqual(base.grammar, ['a2-1.md']);
+  assert.deepEqual(base.lektion.words.plimmen, ['A1.1 L1']);
+  assert.deepEqual((await loadDay(source, '2031-03-12.json')).slice(0, 2), ['ausfrötzen', 'öftig']);
+  assert.match(await loadGrammar(source, 'a2-1.md'), /^# Beispielbuch/);
+
+  // every key of lektion.json and of the day files names a real entry: the example stays whole
+  const keys = new Set([...base.words, ...base.instructions].map(one => one.key));
+
+  for (const key of Object.keys(base.lektion.words)) {
+    assert.ok(keys.has(key), key);
+  }
+
+  for (const day of base.days) {
+    for (const key of await loadDay(source, day)) {
+      assert.ok(keys.has(key), key);
+    }
+  }
+});
+
+test('base: only vocabulary.json must be there', async () => {
+  const bare = await loadBase(
+    folderSource('demo', diskFetch(['instructions.json', 'lektion.json', 'days/index.json', 'grammar/index.json'])),
+  );
+
+  assert.equal(bare.words.length, 22);
+  assert.deepEqual(bare.instructions, []);
+  assert.deepEqual(bare.lektion, { v: 1, words: {} });
+  assert.deepEqual(bare.days, []);
+  assert.deepEqual(bare.grammar, []);
+  assert.equal(await kindOf(loadBase(folderSource('demo', diskFetch(['vocabulary.json'])))), 'missing');
+
+  // «not there yet» is the only failure a file may have: a refused key is never read as «no file»
+  const refusing = folderSource('demo', async url =>
+    url.endsWith('instructions.json') ? { ok: false, status: 401, text: async () => '' } : diskFetch()(url),
+  );
+
+  assert.equal(await kindOf(loadBase(refusing)), 'refused');
+});
+
+test('base: a broken file is unreadable, with its name; other names in a folder are ignored', async () => {
+  const source = files => ({
+    json: async name => files[name] ?? Promise.reject(new GitHubError('missing', name)),
+    text: async name => files[name],
+    names: async folder => files[`${folder}/`] ?? [],
+  });
+  const good = [{ key: 'a', de: 'a', uk: 'б', note: '', mark: '', group: 'noun', section: '' }];
+
+  await assert.rejects(loadBase(source({ 'vocabulary.json': [{ key: 'a' }] })), error => {
+    assert.equal(error.kind, 'unreadable');
+    assert.match(error.message, /vocabulary\.json, row 1/);
+
+    return true;
+  });
+  assert.equal(await kindOf(loadBase(source({ 'vocabulary.json': good, 'lektion.json': [] }))), 'unreadable');
+  assert.equal(await kindOf(loadDay(source({ 'days/x.json': { a: 1 } }), 'x.json')), 'unreadable');
+
+  const base = await loadBase(
+    source({ 'vocabulary.json': good, 'days/': ['2031-03-09.json', 'index.json', 'notes.txt'], 'grammar/': ['b.md', 'a.md', 'x.json'] }),
+  );
+
+  assert.deepEqual(base.days, ['2031-03-09.json']);
+  assert.deepEqual(base.grammar, ['a.md', 'b.md']);
+});
+
+test('base: a GitHub source reads through the client and lists files only', async () => {
+  const source = githubSource({
+    readJson: async name => ({ value: { name }, sha: 's' }),
+    readText: async name => ({ text: `text of ${name}`, sha: 's' }),
+    list: async () => [
+      { name: 'a.md', type: 'file' },
+      { name: 'old', type: 'dir' },
+    ],
+  });
+
+  assert.deepEqual(await source.json('x.json'), { name: 'x.json' });
+  assert.equal(await source.text('grammar/a.md'), 'text of grammar/a.md');
+  assert.deepEqual(await source.names('grammar'), ['a.md']);
+});
+
+test('base: the copy kept in the browser comes back; a refused or foreign copy is none', () => {
+  const items = new Map();
+  const storage = {
+    getItem: key => items.get(key) ?? null,
+    setItem: (key, value) => items.set(key, value),
+    removeItem: key => items.delete(key),
+  };
+  const base = { words: [{ key: 'a' }], instructions: [], lektion: { v: 1, words: {} }, days: [], grammar: [] };
+
+  assert.equal(readCache(storage), null);
+  assert.equal(saveCache(storage, base), true);
+  assert.deepEqual(readCache(storage), base);
+  dropCache(storage);
+  assert.equal(readCache(storage), null);
+
+  items.set('lehre:base', '{"v":2,"base":{"words":[]}}');
+  assert.equal(readCache(storage), null);
+  items.set('lehre:base', 'not json');
+  assert.equal(readCache(storage), null);
+
+  const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {} };
+
+  assert.equal(saveCache(full, base), false);
+});

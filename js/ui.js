@@ -1,0 +1,148 @@
+// Small parts every screen uses. Elements are built with textContent only: no text of the base
+// is ever read as HTML.
+
+import { stateOf } from '../lib/words.js';
+
+/** h('a', { class: 'chip', href: '#/x', onclick: fn }, 'text', child) */
+export const h = (tag, props = {}, ...children) => {
+  const node = document.createElement(tag);
+
+  for (const [name, value] of Object.entries(props)) {
+    if (value === false || value === null || value === undefined) {
+      continue;
+    }
+
+    if (name === 'class') {
+      node.className = value;
+    } else if (name.startsWith('on')) {
+      node.addEventListener(name.slice(2), value);
+    } else {
+      node.setAttribute(name, value === true ? '' : value);
+    }
+  }
+
+  // children may be lists inside lists (a row of chips between two single chips)
+  node.append(...children.flat(Infinity).filter(child => child !== false && child !== null && child !== undefined));
+
+  return node;
+};
+
+export const STATE_NAMES = {
+  known: 'Kann ich',
+  learning: 'Lerne ich',
+  missed: 'Fehler',
+  fresh: 'Ohne Note',
+};
+
+const MARK_SIGNS = { '✓✓✓': '●●●', '✓✓': '●●○', '✓': '●○○', '✗': '✗', '': '○○○' };
+const MARK_WORDS = {
+  '✓✓✓': 'kann ich',
+  '✓✓': 'lerne ich, zwei von drei',
+  '✓': 'lerne ich, eins von drei',
+  '✗': 'Fehler',
+  '': 'ohne Note',
+};
+
+export const markPill = mark =>
+  h('span', { class: `mark mark--${stateOf(mark)}`, role: 'img', 'aria-label': MARK_WORDS[mark] }, MARK_SIGNS[mark]);
+
+/**
+ * The tile with the big number, the four-part bar and the chips that filter by state.
+ * @param {{ total: number, known: number, learning: number, missed: number, fresh: number }} sum
+ * @param {{ caption: string, picked?: string, onPick?: (state: string) => void }} options
+ */
+export const stateTile = (sum, { caption, picked, onPick }) => {
+  const states = ['known', 'learning', 'missed', 'fresh'];
+  const bar = h(
+    'div',
+    {
+      class: 'state__bar',
+      role: 'img',
+      'aria-label': states.map(state => `${sum[state]} ${STATE_NAMES[state]}`).join(', '),
+    },
+    states
+      .filter(state => sum[state] > 0)
+      .map(state => {
+        const part = h('span', { class: `state__part state__part--${state}` });
+
+        part.style.flex = `${sum[state]} 1 0`;
+
+        return part;
+      }),
+  );
+  const chip = (state, label, count) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        class: `chip${picked === state ? ' chip--on' : ''}`,
+        'aria-pressed': String(picked === state),
+        onclick: () => onPick(state),
+      },
+      state === 'all' ? null : h('span', { class: `dot dot--${state}` }),
+      `${label} ${count}`,
+    );
+
+  return h(
+    'section',
+    { class: 'tile', 'aria-label': 'Stand der Wörter' },
+    h(
+      'div',
+      { class: 'state__head' },
+      h('span', { class: 'state__number' }, String(sum.total)),
+      h('span', { class: 'muted' }, caption),
+    ),
+    sum.total > 0 ? bar : null,
+    onPick
+      ? h(
+          'div',
+          { class: 'chips' },
+          chip('all', 'Alle', sum.total),
+          states.map(state => chip(state, STATE_NAMES[state], sum[state])),
+        )
+      : h(
+          'div',
+          { class: 'row' },
+          states.map(state =>
+            h('span', { class: 'chip' }, h('span', { class: `dot dot--${state}` }), `${STATE_NAMES[state]} ${sum[state]}`),
+          ),
+        ),
+  );
+};
+
+const KIND_TEXT = {
+  unauthorized: 'Der Schlüssel ist falsch, abgelaufen oder widerrufen. Trag in den Einstellungen einen neuen ein.',
+  forbidden: 'Der Schlüssel darf dieses Repository nicht lesen. Er braucht: Contents — Read and write.',
+  limit: 'Zu viele Anfragen in dieser Stunde. Versuch es später noch einmal.',
+  missing:
+    'Nicht gefunden. Entweder ist das Konto oder das Repository falsch geschrieben, oder der Schlüssel hat keinen Zugriff darauf.',
+  network: 'Keine Verbindung zu GitHub. Prüf das Internet und versuch es noch einmal.',
+  timeout: 'GitHub antwortet nicht. Versuch es noch einmal.',
+  unreadable: 'Eine Datei der Datenbank ist nicht lesbar.',
+  server: 'GitHub hat gerade einen Fehler. Versuch es später noch einmal.',
+};
+
+/** What went wrong, in his words, with the whole answer folded under it. */
+export const errorTile = (error, { onRetry } = {}) => {
+  const detail = error?.detail ?? {};
+  const lines = [
+    error?.message,
+    detail.method && detail.url ? `${detail.method} ${detail.url}` : null,
+    detail.status ? `HTTP ${detail.status}` : null,
+    detail.body,
+  ].filter(Boolean);
+
+  return h(
+    'section',
+    { class: 'tile tile--bad', role: 'alert' },
+    h('h2', { class: 'tile__title' }, 'Das hat nicht geklappt'),
+    h('p', {}, KIND_TEXT[error?.kind] ?? 'GitHub hat die Anfrage abgelehnt.'),
+    h(
+      'div',
+      { class: 'row' },
+      onRetry ? h('button', { type: 'button', class: 'btn', onclick: onRetry }, 'Noch einmal') : null,
+      h('a', { class: 'btn btn--ghost', href: '#/einstellungen' }, 'Einstellungen'),
+    ),
+    h('details', {}, h('summary', {}, 'Einzelheiten'), h('pre', { class: 'detail' }, lines.join('\n'))),
+  );
+};
