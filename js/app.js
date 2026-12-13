@@ -67,6 +67,8 @@ const app = {
   sending: false,
   /** why the last sending stopped, or null */
   sendError: null,
+  /** when the base was last read whole (Date.now) */
+  loadedAt: 0,
   /** every load has a number: an answer that comes after a newer load began is dropped */
   run: 0,
 };
@@ -108,6 +110,7 @@ const load = async () => {
 
     before.forEach(path => memo.sent.delete(path));
     app.base = base;
+    app.loadedAt = Date.now();
     app.stale = false;
     app.status = 'ready';
     app.error = null;
@@ -409,11 +412,21 @@ window.addEventListener('hashchange', () => {
   render();
 });
 
-// the page may stay open for days on a phone: back on the screen or back on the net, it sends
+/** a base older than this is read again when he comes back to the page */
+const OLD_MS = 60 * 60 * 1000;
+
+// the page may stay open for days on a phone: back on the screen or back on the net, it sends, and
+// it reads the base again, quietly (the old one stays on the screen, also when the reading fails)
 window.addEventListener('online', send);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    send();
+  if (document.visibilityState !== 'visible') {
+    return;
+  }
+
+  send();
+
+  if (app.source && !app.settings.demo && app.status !== 'loading' && Date.now() - app.loadedAt > OLD_MS) {
+    load();
   }
 });
 

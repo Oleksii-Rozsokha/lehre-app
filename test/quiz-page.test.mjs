@@ -224,6 +224,43 @@ test('the next visit finds the answers on GitHub: the words stay hidden, the fil
   assert.match(text(), /20Wörter ohne Note/, 'gone from answers/: the marks decide again');
 });
 
+test('a page left open: back on it after more than an hour, the base is read again, quietly', async () => {
+  const minutes = count => count * 60 * 1000;
+  const back = async (state = 'visible') => {
+    globalThis.document.visibilityState = state;
+    handlers.visibilitychange();
+    await settle();
+  };
+  const before = requests.length;
+  const old = files.get('vocabulary.json');
+
+  files.set('vocabulary.json', JSON.stringify([...JSON.parse(old), word('neu01'), word('neu02')]));
+  clock += minutes(59);
+  await back();
+  assert.equal(requests.length, before, 'not an hour yet');
+  clock += minutes(2);
+  await back('hidden');
+  assert.equal(requests.length, before, 'leaving is not coming back');
+
+  github.network = 'offline';
+  await back();
+  assert.ok(requests.length > before);
+  assert.match(text(), /20Wörter ohne Note/, 'a reading that fails leaves the old base on the screen');
+  assert.doesNotMatch(text(), /Das hat nicht geklappt/);
+
+  github.network = 'ok';
+  await back();
+  assert.match(text(), /22Wörter ohne Note/, 'the next return tries again');
+
+  const after = requests.length;
+
+  await back();
+  assert.equal(requests.length, after, 'the hour begins anew');
+
+  files.set('vocabulary.json', old);
+  await visit(6);
+});
+
 test('× ends the batch: what is answered is written down, the rest stays in the queue', async () => {
   button('Quiz starten').listeners.click();
   pass();

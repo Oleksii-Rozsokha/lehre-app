@@ -133,6 +133,10 @@ export const LIB_MUTANTS = {
   'page-answered-asked': ['js/app.js', '      ...Object.values(app.base?.answered ?? {}).flat(),\n', ''],
   'page-online-ignored': ['js/app.js', "window.addEventListener('online', send);", "window.addEventListener('online', () => {});"],
   'page-earlier-unsent': ['js/app.js', '// what an earlier visit left\n      send();', ''],
+  'page-never-again': ['js/app.js', 'Date.now() - app.loadedAt > OLD_MS', 'false'],
+  'page-read-at-every-return': ['js/app.js', 'Date.now() - app.loadedAt > OLD_MS', 'true'],
+  'page-read-when-left': ['js/app.js', "if (document.visibilityState !== 'visible') {", 'if (false) {'],
+  'page-hour-forgotten': ['js/app.js', 'app.loadedAt = Date.now();', ''],
   'page-forget-unsaid': ['js/app.js', 'const unsent = answers.countAll();', 'const unsent = 0;'],
   'page-redrawn-question': ['js/app.js', 'shown.length !== main.children.length || shown.some((node, index) => node !== main.children[index])', 'true'],
 };
