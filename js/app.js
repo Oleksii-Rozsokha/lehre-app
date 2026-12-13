@@ -227,6 +227,10 @@ const actions = {
         (unsent ? ` Noch nicht gesendete Antworten: ${unsent}. Sie bleiben hier und gehen los, wenn du wieder einen Schlüssel einträgst.` : '');
     connect();
   },
+  rememberBook: name => {
+    writeSettings({ grammarBook: name });
+    app.settings = { ...app.settings, grammarBook: name };
+  },
   setTheme: theme => {
     writeSettings({ theme });
     app.settings = { ...app.settings, theme };

@@ -77,6 +77,41 @@ test('the words of his base are on the screen; a day is read when it is opened',
   button('Lektion').listeners.click();
 });
 
+test('grammar: the shelves in his order; a book nobody checked is marked on its shelf and on its pages', async () => {
+  const badges = () => all(main).filter(node => node.className === 'badge').map(textOf);
+  const shelves = () => all(main).filter(node => node.tag === 'a' && node.className.startsWith('chip')).map(textOf);
+
+  const chosen = () => all(main).filter(node => node.className === 'chip chip--on').map(textOf);
+
+  await go('#/grammatik');
+  // never opened before: the book of his level opens, not the first shelf (a draft)
+  assert.deepEqual(shelves(), ['A1.1Entwurf', 'A2.1']);
+  assert.deepEqual(chosen(), ['A2.1']);
+  assert.match(requests.at(-1).url, /contents\/grammar\/a2-1\.md$/);
+  assert.deepEqual(badges(), ['Entwurf'], 'only the other shelf carries a mark');
+  assert.equal(items.has('lehre:grammar-book'), false, 'a shelf that opened by itself is not «his last»');
+
+  // the draft, read from its own folder; from now on it is the shelf that opens
+  await go('#/grammatik/a1-1.md');
+  assert.match(requests.at(-1).url, /contents\/grammar-draft\/a1-1\.md$/);
+  assert.deepEqual(badges(), ['Entwurf', 'Entwurf · nicht geprüft'], 'short on the shelf, whole over the topics');
+  assert.match(textOf(main), /sein — бути/);
+  assert.equal(items.get('lehre:grammar-book'), 'a1-1.md');
+  await go('#/grammatik');
+  assert.deepEqual(chosen(), ['A1.1Entwurf']);
+
+  await go('#/grammatik/a1-1.md/1');
+  assert.deepEqual(badges(), ['Entwurf · nicht geprüft'], 'on a topic\'s page');
+
+  await go('#/grammatik/a2-1.md');
+  assert.equal(items.get('lehre:grammar-book'), 'a2-1.md');
+  assert.deepEqual(badges(), ['Entwurf'], 'only the other shelf carries a mark');
+  await go('#/grammatik/a2-1.md/1');
+  assert.deepEqual(badges(), [], 'a checked book has no mark');
+
+  await go('#/woerter');
+});
+
 test('the next visit with no network shows the copy kept from the last one, and says so', async () => {
   github.network = 'offline';
   // a new visit: the page's script runs anew, over the same storage
