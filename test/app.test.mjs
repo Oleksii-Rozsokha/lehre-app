@@ -6,146 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { all, openBrowser, root, textOf } from '../tools/stand-in-browser.mjs';
 
-// --- the stand-in browser -----------------------------------------------------------------
-
-const element = tag => ({
-  tag,
-  className: '',
-  attributes: {},
-  listeners: {},
-  children: [],
-  style: {},
-  value: '',
-  type: '',
-  checked: false,
-  setAttribute(name, value) {
-    this.attributes[name] = value;
-
-    if (name === 'value' || name === 'type' || name === 'id') {
-      this[name] = value;
-    }
-
-    if (name === 'checked') {
-      this.checked = true;
-    }
-  },
-  addEventListener(name, listener) {
-    this.listeners[name] = listener;
-  },
-  append(...nodes) {
-    this.children.push(...nodes);
-  },
-  replaceChildren(...nodes) {
-    this.children = nodes;
-  },
-  querySelectorAll: () => [],
-  focus() {
-    globalThis.document.activeElement = this;
-  },
-  setSelectionRange() {},
-});
-
-const all = node => (typeof node === 'string' ? [] : [node, ...node.children.flatMap(all)]);
-const textOf = node => (typeof node === 'string' ? node : node.children.map(textOf).join(''));
-
-const rail = element('nav');
-const main = element('main');
-const items = new Map();
-const handlers = {};
-const requests = [];
-/** how GitHub answers: 'ok' · 'offline' (no network) · and the account «other» is always refused */
-let network = 'ok';
-
-globalThis.localStorage = {
-  getItem: key => items.get(key) ?? null,
-  setItem: (key, value) => items.set(key, String(value)),
-  removeItem: key => items.delete(key),
-};
-globalThis.document = {
-  createElement: element,
-  getElementById: id => ({ rail, main })[id] ?? all(main).find(node => node.id === id) ?? null,
-  documentElement: { dataset: {} },
-  activeElement: null,
-  title: '',
-};
-globalThis.location = { hash: '' };
-globalThis.window = {
-  localStorage: globalThis.localStorage,
-  addEventListener: (name, handler) => {
-    handlers[name] = handler;
-  },
-  scrollTo: () => {},
-};
-
-/** GitHub's contents API and the demo folder, both answered from demo/ on disk. */
-globalThis.fetch = async (url, options = {}) => {
-  const answer = (status, body) => ({
-    ok: status < 300,
-    status,
-    headers: { get: () => null },
-    text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
-  });
-  const github = /^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/.exec(url);
-
-  requests.push({ url, key: options.headers?.Authorization ?? null });
-
-  if (github && network === 'offline') {
-    throw new TypeError('Failed to fetch');
-  }
-
-  if (github?.[1] === 'other') {
-    return answer(401, { message: 'Bad credentials' });
-  }
-
-  const file = path.join(root, 'demo', github ? decodeURIComponent(github[3]) : url.replace(/^demo\//, ''));
-
-  if (!fs.existsSync(file)) {
-    return answer(404, { message: 'Not Found' });
-  }
-
-  if (!github) {
-    return answer(200, fs.readFileSync(file, 'utf8'));
-  }
-
-  if (fs.statSync(file).isDirectory()) {
-    return answer(
-      200,
-      fs.readdirSync(file).filter(name => name !== 'index.json').map(name => ({ name, type: 'file' })),
-    );
-  }
-
-  return answer(200, {
-    type: 'file',
-    encoding: 'base64',
-    sha: 'sha',
-    size: 1,
-    content: fs.readFileSync(file).toString('base64'),
-  });
-};
-
-const settle = () => new Promise(resolve => setTimeout(resolve, 30));
-const go = async hash => {
-  globalThis.location.hash = hash;
-  handlers.hashchange();
-  await settle();
-};
-const button = label => {
-  const found = all(main).find(node => ['button', 'a'].includes(node.tag) && textOf(node) === label);
-
-  assert.ok(found, `no «${label}» on the screen: ${textOf(main).slice(0, 200)}`);
-
-  return found;
-};
-const field = id => globalThis.document.getElementById(id);
-const type = (id, text) => {
-  field(id).value = text;
-  field(id).listeners.input();
-};
-const status = () => all(main).filter(node => node.attributes.role === 'status').map(textOf).join(' | ');
+const { main, items, handlers, requests, files, github, settle, go, button, field, type, status } = openBrowser();
 
 await import('../js/app.js');
 await settle();
@@ -213,12 +77,83 @@ test('the words of his base are on the screen; a day is read when it is opened',
   button('Lektion').listeners.click();
 });
 
+test('grammar: the shelves in his order; a book nobody checked is marked on its shelf and on its pages', async () => {
+  const badges = () => all(main).filter(node => node.className === 'badge').map(textOf);
+  const shelves = () => all(main).filter(node => node.tag === 'a' && node.className.startsWith('chip')).map(textOf);
+
+  const chosen = () => all(main).filter(node => node.className === 'chip chip--on').map(textOf);
+
+  await go('#/grammatik');
+  // never opened before: the book of his level opens, not the first shelf (a draft)
+  assert.deepEqual(shelves(), ['A1.1Entwurf', 'A2.1']);
+  assert.deepEqual(chosen(), ['A2.1']);
+  assert.match(requests.at(-1).url, /contents\/grammar\/a2-1\.md$/);
+  assert.deepEqual(badges(), ['Entwurf'], 'only the other shelf carries a mark');
+  assert.equal(items.has('lehre:grammar-book'), false, 'a shelf that opened by itself is not «his last»');
+
+  // the draft, read from its own folder; from now on it is the shelf that opens
+  await go('#/grammatik/a1-1.md');
+  assert.match(requests.at(-1).url, /contents\/grammar-draft\/a1-1\.md$/);
+  assert.deepEqual(badges(), ['Entwurf', 'Entwurf · nicht geprüft'], 'short on the shelf, whole over the topics');
+  assert.match(textOf(main), /sein — бути/);
+  assert.equal(items.get('lehre:grammar-book'), 'a1-1.md');
+  await go('#/grammatik');
+  assert.deepEqual(chosen(), ['A1.1Entwurf']);
+
+  await go('#/grammatik/a1-1.md/1');
+  assert.deepEqual(badges(), ['Entwurf · nicht geprüft'], 'on a topic\'s page');
+
+  await go('#/grammatik/a2-1.md');
+  assert.equal(items.get('lehre:grammar-book'), 'a2-1.md');
+  assert.deepEqual(badges(), ['Entwurf'], 'only the other shelf carries a mark');
+  await go('#/grammatik/a2-1.md/1');
+  assert.deepEqual(badges(), [], 'a checked book has no mark');
+
+  await go('#/woerter');
+});
+
+test('grammar: a draft checked meanwhile: the checked book is read, never the draft\'s text without its mark', async () => {
+  const now = Date.now;
+  const checked = '# Geprüft\n\n## L1 · Neues Thema\n\nText.\n';
+  const move = () => {
+    files.set('grammar/a1-1.md', checked);
+    files.set('grammar-draft/a1-1.md', null);
+  };
+
+  // the page left open for more than an hour, on the draft
+  await go('#/grammatik/a1-1.md');
+  assert.match(textOf(main), /Entwurf · nicht geprüft/);
+  move();
+  Date.now = () => now() + 61 * 60 * 1000;
+  handlers.visibilitychange();
+  await settle();
+  Date.now = now;
+  assert.match(textOf(main), /Neues Thema/);
+  assert.doesNotMatch(textOf(main), /Entwurf|sein — бути/);
+
+  // the next visit, over a copy kept from before the move: the draft is gone, the book is there
+  files.clear();
+  await import('../js/app.js?visit=draft');
+  await settle();
+  assert.match(textOf(main), /Entwurf · nicht geprüft/);
+  move();
+  await import('../js/app.js?visit=checked');
+  await settle();
+  assert.match(textOf(main), /Neues Thema/);
+  assert.doesNotMatch(textOf(main), /Das hat nicht geklappt/);
+
+  files.clear();
+  await import('../js/app.js?visit=after');
+  await settle();
+  await go('#/woerter');
+});
+
 test('the next visit with no network shows the copy kept from the last one, and says so', async () => {
-  network = 'offline';
+  github.network = 'offline';
   // a new visit: the page's script runs anew, over the same storage
   await import('../js/app.js?visit=2');
   await settle();
-  network = 'ok';
+  github.network = 'ok';
 
   assert.equal(all(main).filter(node => node.className === 'word').length, 22);
   assert.match(textOf(main), /Du siehst den Stand vom letzten Besuch\./);

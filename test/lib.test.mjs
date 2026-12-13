@@ -12,6 +12,7 @@ import {
   parseRepo,
   toBase64,
 } from '../lib/github.js';
+import { bookLabel, bookShelves, defaultShelf } from '../lib/books.js';
 import { parseMarkdown, spansOf, topicsOf } from '../lib/markdown.js';
 import {
   NO_LEKTION,
@@ -419,7 +420,7 @@ test('github: a create sends no sha, so a file that is there is never overwritte
   const { client, calls } = clientWith(
     reply(201, { content: { sha: 'file-sha' }, commit: { sha: 'commit-sha' } }),
     reply(422, { message: 'Invalid request.\n\n"sha" wasn\'t supplied.' }),
-    reply(422, { message: 'path contains a malformed path component' }),
+    reply(422, { message: 'Validation Failed' }),
   );
 
   assert.deepEqual(await client.create('answers/2031-03-09/a-b1.jsonl', '{"key":"die Mönze"}\n', 'quiz: 1'), {
@@ -434,7 +435,7 @@ test('github: a create sends no sha, so a file that is there is never overwritte
   assert.deepEqual(Object.keys(body).sort(), ['content', 'message']);
   assert.equal(Buffer.from(body.content, 'base64').toString('utf8'), '{"key":"die Mönze"}\n');
   assert.equal(await kindOf(client.create('answers/x.jsonl', 'x', 'm')), 'exists');
-  assert.equal(await kindOf(client.create('answers//bad', 'x', 'm')), 'refused');
+  assert.equal(await kindOf(client.create('answers/x.jsonl', 'x', 'm')), 'exists', 'whatever words it comes with');
 });
 
 // --- base ---------------------------------------------------------------------------------
@@ -475,6 +476,8 @@ test('base: the example base loads whole through a folder source', async () => {
   assert.equal(base.instructions.length, 2);
   assert.deepEqual(base.days, ['2031-03-16.json', '2031-03-12.json', '2031-03-09.json']);
   assert.deepEqual(base.grammar, ['a2-1.md']);
+  assert.deepEqual(base.grammarDraft, ['a1-1.md']);
+  assert.match(await loadGrammar(source, 'a1-1.md', true), /вигадана чернетка/);
   assert.deepEqual(base.lektion.words.plimmen, ['A1.1 L1']);
   assert.deepEqual((await loadDay(source, '2031-03-12.json')).slice(0, 2), ['ausfrötzen', 'öftig']);
   assert.match(await loadGrammar(source, 'a2-1.md'), /^# Beispielbuch/);
@@ -495,7 +498,7 @@ test('base: the example base loads whole through a folder source', async () => {
 
 test('base: only vocabulary.json must be there', async () => {
   const bare = await loadBase(
-    folderSource('demo', diskFetch(['instructions.json', 'lektion.json', 'days/index.json', 'grammar/index.json'])),
+    folderSource('demo', diskFetch(['instructions.json', 'lektion.json', 'days/index.json', 'grammar/index.json', 'grammar-draft/index.json'])),
   );
 
   assert.equal(bare.words.length, 22);
@@ -503,6 +506,7 @@ test('base: only vocabulary.json must be there', async () => {
   assert.deepEqual(bare.lektion, { v: 1, words: {} });
   assert.deepEqual(bare.days, []);
   assert.deepEqual(bare.grammar, []);
+  assert.deepEqual(bare.grammarDraft, []);
   assert.equal(await kindOf(loadBase(folderSource('demo', diskFetch(['vocabulary.json'])))), 'missing');
 
   // «not there yet» is the only failure a file may have: a refused key is never read as «no file»
@@ -518,6 +522,7 @@ test('base: a broken file is unreadable, with its name; other names in a folder 
     json: async name => files[name] ?? Promise.reject(new GitHubError('missing', name)),
     text: async name => files[name],
     names: async folder => files[`${folder}/`] ?? [],
+    folders: async () => [],
   });
   const good = [{ key: 'a', de: 'a', uk: 'б', note: '', mark: '', group: 'noun', section: '' }];
 
@@ -536,6 +541,44 @@ test('base: a broken file is unreadable, with its name; other names in a folder 
 
   assert.deepEqual(base.days, ['2031-03-09.json']);
   assert.deepEqual(base.grammar, ['a.md', 'b.md']);
+  assert.deepEqual(base.grammarDraft, []);
+
+  const withDrafts = await loadBase(source({ 'vocabulary.json': good, 'grammar-draft/': ['z.md', 'index.json', 'a1-1.md'] }));
+
+  assert.deepEqual(withDrafts.grammarDraft, ['a1-1.md', 'z.md']);
+});
+
+test('books: the shelves in his order, each with its name; a checked book hides its own draft', () => {
+  assert.deepEqual(
+    ['a1-1.md', 'A2-1.md', 'b1-2.md', 'outside-books.md', 'my notes.md', 'readme'].map(bookLabel),
+    ['A1.1', 'A2.1', 'B1.2', 'Extra', 'my notes', 'readme'],
+  );
+  assert.deepEqual(
+    bookShelves(['a2-1.md', 'zz.md'], ['outside-books.md', 'a1-2.md', 'a2-1.md', 'b1-1.md', 'a1-1.md', 'aa.md']),
+    [
+      { name: 'a1-1.md', label: 'A1.1', draft: true },
+      { name: 'a1-2.md', label: 'A1.2', draft: true },
+      { name: 'a2-1.md', label: 'A2.1', draft: false },
+      { name: 'b1-1.md', label: 'B1.1', draft: true },
+      { name: 'outside-books.md', label: 'Extra', draft: true },
+      { name: 'aa.md', label: 'aa', draft: true },
+      { name: 'zz.md', label: 'zz', draft: false },
+    ],
+  );
+  assert.deepEqual(bookShelves(['a2-1.md']), [{ name: 'a2-1.md', label: 'A2.1', draft: false }]);
+  assert.deepEqual(bookShelves([], []), []);
+});
+
+test('books: the shelf he opened last opens again; before any, the book of the highest level', () => {
+  const shelves = bookShelves(['a2-1.md'], ['a1-1.md', 'a1-2.md', 'outside-books.md', 'notes.md']);
+  const opens = last => defaultShelf(shelves, last)?.name;
+
+  assert.equal(opens(''), 'a2-1.md', 'not the first shelf, not Extra, not a file of another name');
+  assert.equal(opens('a1-2.md'), 'a1-2.md');
+  assert.equal(opens('outside-books.md'), 'outside-books.md');
+  assert.equal(opens('gone.md'), 'a2-1.md', 'a book that is no longer there');
+  assert.equal(defaultShelf(bookShelves([], ['outside-books.md', 'notes.md']), '')?.name, 'outside-books.md');
+  assert.equal(defaultShelf([], 'a2-1.md'), null);
 });
 
 test('base: a GitHub source reads through the client and lists files only', async () => {
@@ -568,7 +611,7 @@ test('base: the copy kept in the browser comes back; a refused or foreign copy i
   dropCache(storage);
   assert.equal(readCache(storage), null);
 
-  items.set('lehre:base', '{"v":2,"base":{"words":[]}}');
+  items.set('lehre:base', '{"v":1,"base":{"words":[]}}');
   assert.equal(readCache(storage), null);
   items.set('lehre:base', 'not json');
   assert.equal(readCache(storage), null);

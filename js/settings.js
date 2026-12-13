@@ -7,6 +7,8 @@ const KEYS = {
   repo: 'lehre:repo',
   theme: 'lehre:theme',
   demo: 'lehre:demo',
+  /** the grammar book he opened last: it opens again */
+  grammarBook: 'lehre:grammar-book',
 };
 
 export const DEFAULT_REPO = 'lehre-base';
@@ -28,6 +30,7 @@ export const readSettings = () => ({
   repo: get(KEYS.repo) || DEFAULT_REPO,
   theme: get(KEYS.theme),
   demo: get(KEYS.demo) === '1',
+  grammarBook: get(KEYS.grammarBook),
 });
 
 /**

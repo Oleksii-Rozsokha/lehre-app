@@ -32,11 +32,14 @@
   --line2: #d9dce2;
   --border: #8a909c;
   --hero: #17181c;
+  --hero2: #2e3038;
+  --hero3: #3a3d46;
   --btn: #17181c;
   --on-btn: #ffffff;
   --chip: #ffffff;
   --blue-text: #2f49e0;
   --ok: #0b7a6b;
+  --on-ok: #ffffff;
   --bad: #b4371f;
   --bad-bg: #fbe9e5;
   /* the same in both themes */
@@ -44,6 +47,8 @@
   --on-accent: #17181c;
   --blue: #2f49e0;
   --on-blue: #ffffff;
+  --on-hero: #ffffff;
+  --hero-muted: #c5c8cf;
   --r-tile: 28px;
   --r-card: 20px;
   --r-small: 12px;
@@ -63,11 +68,14 @@
   --line2: #3a3d46;
   --border: #6a707c;
   --hero: #2a2d35;
+  --hero2: #3a3d46;
+  --hero3: #4a4e58;
   --btn: #f2f3f5;
   --on-btn: #17181c;
   --chip: #f2f3f5;
   --blue-text: #9dadff;
   --ok: #4cc9b5;
+  --on-ok: #17181c;
   --bad: #ff8a73;
   --bad-bg: #3a1d17;
 }
@@ -85,11 +93,14 @@
     --line2: #3a3d46;
     --border: #6a707c;
     --hero: #2a2d35;
+    --hero2: #3a3d46;
+    --hero3: #4a4e58;
     --btn: #f2f3f5;
     --on-btn: #17181c;
     --chip: #f2f3f5;
     --blue-text: #9dadff;
     --ok: #4cc9b5;
+    --on-ok: #17181c;
     --bad: #ff8a73;
     --bad-bg: #3a1d17;
   }
@@ -572,7 +583,297 @@ button {
   color: var(--ink);
 }
 
+/* --- the quiz --- */
+
+.tile--hero {
+  background: var(--hero);
+  color: var(--on-hero);
+}
+
+.state__number--accent {
+  color: var(--accent);
+}
+
+.btn--accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn--onhero {
+  background: transparent;
+  color: var(--on-hero);
+  border: 2px solid var(--border);
+}
+
+.btn:disabled {
+  background: var(--bg);
+  color: var(--muted);
+  cursor: default;
+}
+
+.quiz {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quiz-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 54px;
+  padding: 0 6px 8px 16px;
+  border-radius: 15px;
+  background: var(--hero);
+  color: var(--on-hero);
+}
+
+/* on a phone the head stands in one line with the «De» button of the menu, unless a banner is above it */
+.quiz:first-child .quiz-head {
+  margin: -60px 0 0 62px;
+}
+
+.quiz-head__line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quiz-head__title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.quiz-head__count {
+  flex: 1;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--hero-muted);
+}
+
+.quiz-head__leave {
+  width: 44px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--on-hero);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.steps {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  margin-right: 10px;
+}
+
+.steps__one {
+  flex: 1;
+  border-radius: 3px;
+  background: var(--hero3);
+}
+
+.steps__one--done {
+  background: var(--on-hero);
+}
+
+.steps__one--now {
+  background: var(--accent);
+}
+
+.quiz__prompt {
+  font-size: 30px;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+.quiz__zone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: var(--r-card);
+  background: var(--bg);
+}
+
+.quiz__zone:empty {
+  display: none;
+}
+
+.quiz__zone .chip {
+  background: var(--surface);
+}
+
+.quiz__form {
+  min-width: 0;
+  /* a long compound breaks where it must: the tile never grows past the phone */
+  overflow-wrap: anywhere;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.verdict {
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sign {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.verdict--right,
+.sign--right {
+  background: var(--ok);
+  color: var(--on-ok);
+}
+
+.verdict--slip,
+.sign--slip {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.verdict--mistake,
+.sign--mistake {
+  background: var(--blue);
+  color: var(--on-blue);
+}
+
+.verdict--dontknow,
+.sign--dontknow,
+.verdict--chat,
+.sign--chat {
+  background: var(--line2);
+  color: var(--ink);
+}
+
+.quiz__input {
+  width: 100%;
+  min-height: 60px;
+  padding: 0 22px;
+  border: 3px solid var(--ink);
+  border-radius: var(--r-pill);
+  background: var(--field);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.quiz__input--right {
+  border-color: var(--ok);
+}
+
+.quiz__input--slip {
+  border-color: var(--accent);
+}
+
+.letters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.letters__key {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r-small);
+  background: var(--bg);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.quiz__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quiz__btn {
+  flex: 1 1 130px;
+  min-height: 56px;
+  padding: 0 16px;
+  font-size: 18px;
+}
+
+.quiz__note:empty {
+  display: none;
+}
+
+.tally {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tally__one {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+  background: var(--hero2);
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.tally__one b {
+  font-size: 22px;
+}
+
+/* on the dark tile the grey sign needs its own grey */
+.tally .sign--dontknow,
+.tally .sign--chat {
+  background: var(--hero3);
+  color: var(--on-hero);
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--r-small);
+  background: var(--soft);
+}
+
+.result__body {
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.result__uk {
+  font-weight: 600;
+}
+
 /* --- grammar --- */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 1.5px dashed currentColor;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 .topic {
   display: grid;
@@ -780,6 +1081,19 @@ button {
   .main {
     width: 100%;
     padding: 28px 32px 48px;
+  }
+
+  .quiz:first-child .quiz-head {
+    margin: 0;
+  }
+
+  .quiz-head {
+    padding: 10px 14px 16px 24px;
+    border-radius: var(--r-tile);
+  }
+
+  .quiz__prompt {
+    font-size: 36px;
   }
 }
 
