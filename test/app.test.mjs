@@ -6,146 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { all, openBrowser, root, textOf } from '../tools/stand-in-browser.mjs';
 
-// --- the stand-in browser -----------------------------------------------------------------
-
-const element = tag => ({
-  tag,
-  className: '',
-  attributes: {},
-  listeners: {},
-  children: [],
-  style: {},
-  value: '',
-  type: '',
-  checked: false,
-  setAttribute(name, value) {
-    this.attributes[name] = value;
-
-    if (name === 'value' || name === 'type' || name === 'id') {
-      this[name] = value;
-    }
-
-    if (name === 'checked') {
-      this.checked = true;
-    }
-  },
-  addEventListener(name, listener) {
-    this.listeners[name] = listener;
-  },
-  append(...nodes) {
-    this.children.push(...nodes);
-  },
-  replaceChildren(...nodes) {
-    this.children = nodes;
-  },
-  querySelectorAll: () => [],
-  focus() {
-    globalThis.document.activeElement = this;
-  },
-  setSelectionRange() {},
-});
-
-const all = node => (typeof node === 'string' ? [] : [node, ...node.children.flatMap(all)]);
-const textOf = node => (typeof node === 'string' ? node : node.children.map(textOf).join(''));
-
-const rail = element('nav');
-const main = element('main');
-const items = new Map();
-const handlers = {};
-const requests = [];
-/** how GitHub answers: 'ok' · 'offline' (no network) · and the account «other» is always refused */
-let network = 'ok';
-
-globalThis.localStorage = {
-  getItem: key => items.get(key) ?? null,
-  setItem: (key, value) => items.set(key, String(value)),
-  removeItem: key => items.delete(key),
-};
-globalThis.document = {
-  createElement: element,
-  getElementById: id => ({ rail, main })[id] ?? all(main).find(node => node.id === id) ?? null,
-  documentElement: { dataset: {} },
-  activeElement: null,
-  title: '',
-};
-globalThis.location = { hash: '' };
-globalThis.window = {
-  localStorage: globalThis.localStorage,
-  addEventListener: (name, handler) => {
-    handlers[name] = handler;
-  },
-  scrollTo: () => {},
-};
-
-/** GitHub's contents API and the demo folder, both answered from demo/ on disk. */
-globalThis.fetch = async (url, options = {}) => {
-  const answer = (status, body) => ({
-    ok: status < 300,
-    status,
-    headers: { get: () => null },
-    text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
-  });
-  const github = /^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/.exec(url);
-
-  requests.push({ url, key: options.headers?.Authorization ?? null });
-
-  if (github && network === 'offline') {
-    throw new TypeError('Failed to fetch');
-  }
-
-  if (github?.[1] === 'other') {
-    return answer(401, { message: 'Bad credentials' });
-  }
-
-  const file = path.join(root, 'demo', github ? decodeURIComponent(github[3]) : url.replace(/^demo\//, ''));
-
-  if (!fs.existsSync(file)) {
-    return answer(404, { message: 'Not Found' });
-  }
-
-  if (!github) {
-    return answer(200, fs.readFileSync(file, 'utf8'));
-  }
-
-  if (fs.statSync(file).isDirectory()) {
-    return answer(
-      200,
-      fs.readdirSync(file).filter(name => name !== 'index.json').map(name => ({ name, type: 'file' })),
-    );
-  }
-
-  return answer(200, {
-    type: 'file',
-    encoding: 'base64',
-    sha: 'sha',
-    size: 1,
-    content: fs.readFileSync(file).toString('base64'),
-  });
-};
-
-const settle = () => new Promise(resolve => setTimeout(resolve, 30));
-const go = async hash => {
-  globalThis.location.hash = hash;
-  handlers.hashchange();
-  await settle();
-};
-const button = label => {
-  const found = all(main).find(node => ['button', 'a'].includes(node.tag) && textOf(node) === label);
-
-  assert.ok(found, `no «${label}» on the screen: ${textOf(main).slice(0, 200)}`);
-
-  return found;
-};
-const field = id => globalThis.document.getElementById(id);
-const type = (id, text) => {
-  field(id).value = text;
-  field(id).listeners.input();
-};
-const status = () => all(main).filter(node => node.attributes.role === 'status').map(textOf).join(' | ');
+const { main, items, requests, github, settle, go, button, field, type, status } = openBrowser();
 
 await import('../js/app.js');
 await settle();
@@ -214,11 +78,11 @@ test('the words of his base are on the screen; a day is read when it is opened',
 });
 
 test('the next visit with no network shows the copy kept from the last one, and says so', async () => {
-  network = 'offline';
+  github.network = 'offline';
   // a new visit: the page's script runs anew, over the same storage
   await import('../js/app.js?visit=2');
   await settle();
-  network = 'ok';
+  github.network = 'ok';
 
   assert.equal(all(main).filter(node => node.className === 'word').length, 22);
   assert.match(textOf(main), /Du siehst den Stand vom letzten Besuch\./);

@@ -518,6 +518,7 @@ test('base: a broken file is unreadable, with its name; other names in a folder 
     json: async name => files[name] ?? Promise.reject(new GitHubError('missing', name)),
     text: async name => files[name],
     names: async folder => files[`${folder}/`] ?? [],
+    folders: async () => [],
   });
   const good = [{ key: 'a', de: 'a', uk: 'б', note: '', mark: '', group: 'noun', section: '' }];
 
@@ -568,7 +569,7 @@ test('base: the copy kept in the browser comes back; a refused or foreign copy i
   dropCache(storage);
   assert.equal(readCache(storage), null);
 
-  items.set('lehre:base', '{"v":2,"base":{"words":[]}}');
+  items.set('lehre:base', '{"v":1,"base":{"words":[]}}');
   assert.equal(readCache(storage), null);
   items.set('lehre:base', 'not json');
   assert.equal(readCache(storage), null);

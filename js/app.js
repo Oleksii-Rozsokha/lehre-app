@@ -1,17 +1,20 @@
 // The page: where the base comes from, which screen is open, and the menu. The screens are in
 // views/; the rules they show are in lib/.
 
+import { createAnswers, memoryStorage, sendWaiting } from '../lib/answers.js';
 import { dropCache, folderSource, githubSource, loadBase, readCache, saveCache } from '../lib/base.js';
 import { createClient } from '../lib/github.js';
 import { forgetKey, readSettings, writeSettings } from './settings.js';
 import { errorTile, h, keepChosenInView } from './ui.js';
 import { grammarView } from './views/grammar.js';
 import { progressView } from './views/progress.js';
+import { freshQuizView, quizView } from './views/quiz.js';
 import { settingsView } from './views/settings.js';
 import { freshWordsView, wordsView } from './views/words.js';
 
 const MENU = [
   { id: 'woerter', sign: 'Aa', label: 'Wörterbuch', view: wordsView },
+  { id: 'quiz', sign: '?', label: 'Quiz', view: quizView },
   { id: 'grammatik', sign: '§', label: 'Grammatik', view: grammarView },
   { id: 'fortschritt', sign: '%', label: 'Fortschritt', view: progressView },
   { id: 'einstellungen', sign: '···', label: 'Einstellungen', view: settingsView },
@@ -22,11 +25,30 @@ const storage = (() => {
   try {
     return window.localStorage;
   } catch (error) {
-    return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    return {
+      getItem: () => null,
+      // said aloud: his answers then live in memory, and the quiz warns him (lib/answers.js)
+      setItem: () => {
+        throw error;
+      },
+      removeItem: () => {},
+    };
   }
 })();
 
-const freshMemo = () => ({ words: freshWordsView(), days: new Map(), grammar: new Map() });
+const freshMemo = () => ({
+  words: freshWordsView(),
+  quiz: freshQuizView(),
+  days: new Map(),
+  grammar: new Map(),
+  /** the answers to the example base: gone with it, never among his */
+  exampleAnswers: createAnswers(memoryStorage()),
+  /** the files sent in this visit, { path: keys }: a load that began before may not know them */
+  sent: new Map(),
+});
+
+/** his answers, kept in this browser until GitHub has them */
+const answers = createAnswers(storage);
 
 const app = {
   settings: readSettings(),
@@ -41,9 +63,16 @@ const app = {
   notice: null,
   menuOpen: false,
   memo: freshMemo(),
+  /** his answers are on their way to GitHub */
+  sending: false,
+  /** why the last sending stopped, or null */
+  sendError: null,
   /** every load has a number: an answer that comes after a newer load began is dropped */
   run: 0,
 };
+
+/** the repository his answers are meant for; GitHub takes a name in any case */
+const target = () => (app.settings.demo ? 'example' : `${app.settings.owner}/${app.settings.repo}`.toLowerCase());
 
 const routeOf = () => {
   const parts = location.hash
@@ -63,16 +92,21 @@ const routeOf = () => {
 const load = async () => {
   const run = (app.run += 1);
 
+  const { memo } = app;
+  // these are on GitHub before the load begins: what it finds of them is the truth
+  const before = [...memo.sent.keys()];
+
   app.status = 'loading';
   render();
 
   try {
-    const base = await loadBase(app.source);
+    const base = await loadBase(app.source, app.base?.answered);
 
     if (run !== app.run) {
       return;
     }
 
+    before.forEach(path => memo.sent.delete(path));
     app.base = base;
     app.stale = false;
     app.status = 'ready';
@@ -80,6 +114,8 @@ const load = async () => {
 
     if (!app.settings.demo) {
       saveCache(storage, base);
+      // what an earlier visit left
+      send();
     }
   } catch (error) {
     if (run !== app.run) {
@@ -93,6 +129,46 @@ const load = async () => {
   render();
 };
 
+/** Sends his waiting answers; what cannot go now stays in the browser for the next time. */
+const send = async () => {
+  const { source, memo } = app;
+  const to = target();
+
+  if (app.sending || !source?.create || !answers.waiting(to).length) {
+    return;
+  }
+
+  app.sending = true;
+  app.sendError = null;
+  render();
+
+  const error = await sendWaiting({
+    source,
+    answers,
+    to,
+    onSent: ({ path, keys }) => {
+      memo.sent.set(path, keys);
+
+      // another connection may have come meanwhile: its copy of the base is not this one's
+      if (memo === app.memo && app.base) {
+        app.base.answered = { ...app.base.answered, [path]: keys };
+        saveCache(storage, app.base);
+      }
+    },
+  });
+
+  app.sending = false;
+
+  if (memo !== app.memo) {
+    send();
+
+    return;
+  }
+
+  app.sendError = error;
+  render();
+};
+
 /** Chooses where the base comes from by the settings, shows the kept copy at once, then reads anew. */
 const connect = () => {
   const { token, owner, repo, demo } = app.settings;
@@ -102,6 +178,7 @@ const connect = () => {
   app.base = null;
   app.stale = false;
   app.memo = freshMemo();
+  app.sendError = null;
 
   if (demo) {
     app.source = folderSource('demo');
@@ -122,6 +199,7 @@ const connect = () => {
 
 const actions = {
   reload: load,
+  send,
   connect: ({ owner, repo, token }) => {
     const refused = writeSettings({ owner, repo, token, demo: false });
 
@@ -138,12 +216,15 @@ const actions = {
   },
   forget: () => {
     const refused = forgetKey();
+    const unsent = answers.countAll();
 
     dropCache(storage);
     app.settings = readSettings();
     app.notice = refused
       ? `Der Browser hat den Schlüssel nicht gelöscht: ${refused}`
-      : 'Der Schlüssel ist aus diesem Browser gelöscht.';
+      : 'Der Schlüssel ist aus diesem Browser gelöscht.' +
+        // his work is not the key: it stays, and he is told
+        (unsent ? ` Noch nicht gesendete Antworten: ${unsent}. Sie bleiben hier und gehen los, wenn du wieder einen Schlüssel einträgst.` : '');
     connect();
   },
   setTheme: theme => {
@@ -244,7 +325,24 @@ const gate = title => {
 function render() {
   const route = routeOf();
   const item = MENU.find(one => one.id === route[0]);
-  const context = { app, actions, base: app.base, source: app.source, memo: app.memo, route, rerender: render };
+  const kept = app.settings.demo ? app.memo.exampleAnswers : answers;
+  const context = {
+    app,
+    actions,
+    base: app.base,
+    source: app.source,
+    memo: app.memo,
+    route,
+    rerender: render,
+    answers: kept,
+    to: target(),
+    /** the words already answered and not yet marked: the quiz does not ask them again */
+    hidden: new Set([
+      ...Object.values(app.base?.answered ?? {}).flat(),
+      ...[...app.memo.sent.values()].flat(),
+      ...kept.waiting(target()).flatMap(file => file.keys),
+    ]),
+  };
   let nodes;
 
   if (item.id === 'einstellungen') {
@@ -276,12 +374,21 @@ function render() {
 
   renderRail(item.id);
   document.title = `${item.label} · Deutsch`;
-  main.replaceChildren(...nodes.flat(Infinity).filter(node => node !== null && node !== undefined && node !== false));
+
+  const shown = nodes.flat(Infinity).filter(node => node !== null && node !== undefined && node !== false);
+
+  // the same nodes (a question on the screen) stay where they are: taken out and put back, the
+  // field would drop the phone's keyboard
+  if (shown.length !== main.children.length || shown.some((node, index) => node !== main.children[index])) {
+    main.replaceChildren(...shown);
+  }
+
   keepChosenInView(main);
 
   const again = typing ? document.getElementById(typing.id) : null;
 
-  if (again && again !== active) {
+  // also when the node is the same one: taken out and put back, it has lost the focus
+  if (again && again !== document.activeElement) {
     again.focus();
 
     try {
@@ -296,6 +403,14 @@ window.addEventListener('hashchange', () => {
   app.menuOpen = false;
   window.scrollTo(0, 0);
   render();
+});
+
+// the page may stay open for days on a phone: back on the screen or back on the net, it sends
+window.addEventListener('online', send);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    send();
+  }
 });
 
 connect();

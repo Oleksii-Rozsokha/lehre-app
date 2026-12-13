@@ -1,0 +1,206 @@
+// A stand-in browser for the tests of the page's wiring (test/app.test.mjs, test/quiz-page.test.mjs):
+// a document, a storage, and GitHub's contents API over demo/ on disk. No network, no real browser.
+// (It lives in tools/: `node --test test/` runs every file of test/ as a test.)
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const element = tag => ({
+  tag,
+  className: '',
+  attributes: {},
+  listeners: {},
+  children: [],
+  style: {},
+  value: '',
+  type: '',
+  checked: false,
+  disabled: false,
+  hidden: false,
+  setAttribute(name, value) {
+    this.attributes[name] = value;
+
+    if (name === 'value' || name === 'type' || name === 'id') {
+      this[name] = value;
+    }
+
+    if (name === 'checked' || name === 'disabled') {
+      this[name] = true;
+    }
+  },
+  addEventListener(name, listener) {
+    this.listeners[name] = listener;
+  },
+  append(...nodes) {
+    this.children.push(...nodes);
+  },
+  replaceChildren(...nodes) {
+    this.children = nodes;
+  },
+  set textContent(text) {
+    this.children = text === '' ? [] : [text];
+  },
+  get textContent() {
+    return textOf(this);
+  },
+  querySelectorAll: () => [],
+  focus() {
+    globalThis.document.activeElement = this;
+  },
+  setSelectionRange() {},
+});
+
+export const all = node => (typeof node === 'string' ? [] : [node, ...node.children.flatMap(all)]);
+export const textOf = node => (typeof node === 'string' ? node : node.children.map(textOf).join(''));
+
+const answer = (status, body) => ({
+  ok: status < 300,
+  status,
+  headers: { get: () => null },
+  text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+});
+
+/** Puts the stand-ins into place of the browser's own; returns the test's hands and eyes. */
+export const openBrowser = () => {
+  const rail = element('nav');
+  const main = element('main');
+  const items = new Map();
+  const handlers = {};
+  const requests = [];
+  /** the repository's files that are not those of demo/: what a test lays there, what the page writes */
+  const files = new Map();
+  /** network: 'ok' · 'offline' · writing: 'ok' or the status a PUT is answered with · hold: a promise
+   *  every PUT waits for (a slow network) */
+  const github = { network: 'ok', writing: 'ok', hold: null };
+
+  globalThis.localStorage = {
+    getItem: key => items.get(key) ?? null,
+    setItem: (key, value) => items.set(key, String(value)),
+    removeItem: key => items.delete(key),
+  };
+  globalThis.document = {
+    createElement: element,
+    getElementById: id => ({ rail, main })[id] ?? all(main).find(node => node.id === id) ?? null,
+    addEventListener: (name, handler) => {
+      handlers[name] = handler;
+    },
+    documentElement: { dataset: {} },
+    activeElement: null,
+    visibilityState: 'visible',
+    title: '',
+  };
+  globalThis.location = { hash: '' };
+  globalThis.window = {
+    localStorage: globalThis.localStorage,
+    addEventListener: (name, handler) => {
+      handlers[name] = handler;
+    },
+    scrollTo: () => {},
+  };
+
+  /** the names in a folder, those of demo/ and those laid over it: [{ name, type }] */
+  const listed = folder => {
+    const onDisk = path.join(root, 'demo', folder);
+    const names = new Map(
+      fs.existsSync(onDisk)
+        ? fs.readdirSync(onDisk).filter(name => name !== 'index.json').map(name => [name, 'file'])
+        : [],
+    );
+
+    for (const name of files.keys()) {
+      if (name.startsWith(`${folder}/`)) {
+        const rest = name.slice(folder.length + 1).split('/');
+
+        names.set(rest[0], rest.length > 1 ? 'dir' : 'file');
+      }
+    }
+
+    return [...names].map(([name, type]) => ({ name, type }));
+  };
+
+  globalThis.fetch = async (url, options = {}) => {
+    const asked = /^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/.exec(url);
+    const name = asked ? decodeURIComponent(asked[3]) : url.replace(/^demo\//, '');
+    const method = options.method ?? 'GET';
+
+    requests.push({ method, url, name, key: options.headers?.Authorization ?? null, body: options.body });
+
+    if (asked && github.network === 'offline') {
+      throw new TypeError('Failed to fetch');
+    }
+
+    if (asked?.[1] === 'other') {
+      return answer(401, { message: 'Bad credentials' });
+    }
+
+    if (method === 'PUT') {
+      await github.hold;
+
+      if (github.writing !== 'ok') {
+        return answer(github.writing, { message: 'refused' });
+      }
+
+      if (files.has(name)) {
+        return answer(422, { message: 'Invalid request.\n\n"sha" wasn\'t supplied.' });
+      }
+
+      files.set(name, Buffer.from(JSON.parse(options.body).content, 'base64').toString('utf8'));
+
+      return answer(201, { content: { sha: 'new' }, commit: { sha: 'commit' } });
+    }
+
+    const file = path.join(root, 'demo', name);
+    const isOnDisk = fs.existsSync(file) && fs.statSync(file).isFile();
+    const text = (asked ? files.get(name) : undefined) ?? (isOnDisk ? fs.readFileSync(file, 'utf8') : null);
+
+    if (text !== null) {
+      return answer(
+        200,
+        asked
+          ? { type: 'file', encoding: 'base64', sha: 'sha', size: 1, content: Buffer.from(text).toString('base64') }
+          : text,
+      );
+    }
+
+    const inside = asked ? listed(name) : [];
+
+    return inside.length ? answer(200, inside) : answer(404, { message: 'Not Found' });
+  };
+
+  const settle = (ms = 30) => new Promise(resolve => setTimeout(resolve, ms));
+  const find = label => all(main).find(node => ['button', 'a'].includes(node.tag) && textOf(node) === label);
+  const field = id => globalThis.document.getElementById(id);
+
+  return {
+    main,
+    items,
+    handlers,
+    requests,
+    files,
+    github,
+    settle,
+    go: async hash => {
+      globalThis.location.hash = hash;
+      handlers.hashchange();
+      await settle();
+    },
+    find,
+    button: label => {
+      const found = find(label);
+
+      assert.ok(found, `no «${label}» on the screen: ${textOf(main).slice(0, 200)}`);
+
+      return found;
+    },
+    field,
+    type: (id, text) => {
+      field(id).value = text;
+      field(id).listeners.input();
+    },
+    status: () => all(main).filter(node => node.attributes.role === 'status').map(textOf).join(' | '),
+  };
+};
