@@ -64,6 +64,9 @@ export const LIB_MUTANTS = {
   'focus-lost': ['js/app.js', 'again.focus();', ''],
   'demo-kept-as-his': ['js/app.js', 'if (!app.settings.demo) {\n      saveCache(storage, base);', '{\n      saveCache(storage, base);'],
   'key-sent-nowhere': ['js/app.js', 'createClient({ token, owner, repo })', "createClient({ token: '', owner, repo })"],
+  'save-keeps-old-copy': ['js/app.js', '// another account or key: the copy kept from the old one must not show under the new\n    dropCache(storage);', ''],
+  'kept-copy-unsaid': ['js/app.js', 'app.stale = Boolean(app.base);', 'app.stale = false;'],
+  'kept-copy-unread': ['js/app.js', 'app.base = readCache(storage);', 'app.base = null;'],
   'csp-any-host': ['index.html', "connect-src 'self' https://api.github.com;", 'connect-src *;'],
   'csp-inline-script': ['index.html', "script-src 'self';", "script-src 'self' 'unsafe-inline';"],
 };

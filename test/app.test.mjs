@@ -57,6 +57,8 @@ const main = element('main');
 const items = new Map();
 const handlers = {};
 const requests = [];
+/** how GitHub answers: 'ok' · 'offline' (no network) · and the account «other» is always refused */
+let network = 'ok';
 
 globalThis.localStorage = {
   getItem: key => items.get(key) ?? null,
@@ -90,6 +92,14 @@ globalThis.fetch = async (url, options = {}) => {
   const github = /^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/.exec(url);
 
   requests.push({ url, key: options.headers?.Authorization ?? null });
+
+  if (github && network === 'offline') {
+    throw new TypeError('Failed to fetch');
+  }
+
+  if (github?.[1] === 'other') {
+    return answer(401, { message: 'Bad credentials' });
+  }
 
   const file = path.join(root, 'demo', github ? decodeURIComponent(github[3]) : url.replace(/^demo\//, ''));
 
@@ -201,6 +211,40 @@ test('the words of his base are on the screen; a day is read when it is opened',
   assert.match(requests.at(-1).url, /contents\/days\/2031-03-16\.json$/);
   assert.equal(all(main).filter(node => node.className === 'word').length, 6);
   button('Lektion').listeners.click();
+});
+
+test('the next visit with no network shows the copy kept from the last one, and says so', async () => {
+  network = 'offline';
+  // a new visit: the page's script runs anew, over the same storage
+  await import('../js/app.js?visit=2');
+  await settle();
+  network = 'ok';
+
+  assert.equal(all(main).filter(node => node.className === 'word').length, 22);
+  assert.match(textOf(main), /Du siehst den Stand vom letzten Besuch\./);
+  assert.match(textOf(main), /Keine Verbindung zu GitHub\./);
+});
+
+test('a save under another account never shows the old account\'s words', async () => {
+  await go('#/einstellungen');
+  type('owner', 'other');
+  // the key field still holds the text typed and not saved earlier: a save takes what stands there
+  type('token', 'KEY-ONE');
+  all(main).find(node => node.tag === 'form').listeners.submit({ preventDefault: () => {} });
+  await settle();
+
+  assert.equal(items.get('lehre:owner'), 'other');
+  assert.equal(items.has('lehre:base'), false, 'the old copy is dropped at the save');
+  await go('#/woerter');
+  assert.equal(all(main).filter(node => node.className === 'word').length, 0);
+  assert.match(textOf(main), /Der Schlüssel ist falsch, abgelaufen oder widerrufen\./);
+
+  // back to his own account for the rest of the story
+  await go('#/einstellungen');
+  type('owner', 'someone');
+  all(main).find(node => node.tag === 'form').listeners.submit({ preventDefault: () => {} });
+  await settle();
+  assert.match(status(), /Verbunden · 22 Wörter geladen\./);
 });
 
 test('«Schlüssel löschen» takes the key, the probe page\'s key and the copy of the base out of the browser', async () => {
