@@ -3,8 +3,8 @@
 
 import { dropCache, folderSource, githubSource, loadBase, readCache, saveCache } from '../lib/base.js';
 import { createClient } from '../lib/github.js';
-import { readSettings, writeSettings } from './settings.js';
-import { errorTile, h } from './ui.js';
+import { forgetKey, readSettings, writeSettings } from './settings.js';
+import { errorTile, h, keepChosenInView } from './ui.js';
 import { grammarView } from './views/grammar.js';
 import { progressView } from './views/progress.js';
 import { settingsView } from './views/settings.js';
@@ -137,10 +137,13 @@ const actions = {
     connect();
   },
   forget: () => {
-    writeSettings({ token: '' });
+    const refused = forgetKey();
+
     dropCache(storage);
     app.settings = readSettings();
-    app.notice = 'Der Schlüssel ist aus diesem Browser gelöscht.';
+    app.notice = refused
+      ? `Der Browser hat den Schlüssel nicht gelöscht: ${refused}`
+      : 'Der Schlüssel ist aus diesem Browser gelöscht.';
     connect();
   },
   setTheme: theme => {
@@ -266,11 +269,27 @@ function render() {
     ];
   }
 
+  const main = document.getElementById('main');
+  // the screen is built anew: what he was typing into keeps the focus and the caret
+  const active = document.activeElement;
+  const typing = active?.id ? { id: active.id, start: active.selectionStart, end: active.selectionEnd } : null;
+
   renderRail(item.id);
   document.title = `${item.label} · Deutsch`;
-  document
-    .getElementById('main')
-    .replaceChildren(...nodes.flat(Infinity).filter(node => node !== null && node !== undefined && node !== false));
+  main.replaceChildren(...nodes.flat(Infinity).filter(node => node !== null && node !== undefined && node !== false));
+  keepChosenInView(main);
+
+  const again = typing ? document.getElementById(typing.id) : null;
+
+  if (again && again !== active) {
+    again.focus();
+
+    try {
+      again.setSelectionRange(typing.start, typing.end);
+    } catch (error) {
+      // a checkbox has no caret
+    }
+  }
 }
 
 window.addEventListener('hashchange', () => {

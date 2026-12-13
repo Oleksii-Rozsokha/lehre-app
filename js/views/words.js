@@ -151,6 +151,7 @@ export const wordsView = ({ base, source, rerender, memo }) => {
     );
   const input = h('input', {
     class: 'search__input',
+    id: 'search',
     type: 'search',
     'aria-label': 'Suche auf Deutsch oder Ukrainisch',
     placeholder: 'Suche: Kurs oder курс',

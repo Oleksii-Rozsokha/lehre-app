@@ -96,7 +96,8 @@ export const stateTile = (sum, { caption, picked, onPick }) => {
     onPick
       ? h(
           'div',
-          { class: 'chips' },
+          // they wrap: «Ohne Note», his queue, must never be out of sight at the row's end
+          { class: 'chips chips--wrap' },
           chip('all', 'Alle', sum.total),
           states.map(state => chip(state, STATE_NAMES[state], sum[state])),
         )
@@ -108,6 +109,20 @@ export const stateTile = (sum, { caption, picked, onPick }) => {
           ),
         ),
   );
+};
+
+/**
+ * After a screen is built anew its scrolling rows stand at their start: each is moved so that its
+ * chosen chip is in view (a Lektion at the row's end stays where he tapped it).
+ */
+export const keepChosenInView = root => {
+  for (const row of root.querySelectorAll('.chips')) {
+    const chosen = row.querySelector('.chip--on');
+
+    if (chosen) {
+      row.scrollLeft = Math.max(0, chosen.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2);
+    }
+  }
 };
 
 const KIND_TEXT = {

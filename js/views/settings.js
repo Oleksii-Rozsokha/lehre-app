@@ -6,6 +6,12 @@ import { errorTile, h } from '../ui.js';
 
 /** the «delete the key» block asks twice; the second step shows only after the first tap */
 let asking = false;
+/**
+ * What he typed into a field and has not saved: the screen is built anew at any time (a theme
+ * tap, a load that ends while he types), and the fields are then filled from here.
+ */
+const draft = {};
+let showing = false;
 
 export const settingsView = ({ app, actions, rerender }) => {
   const { settings } = app;
@@ -18,31 +24,42 @@ export const settingsView = ({ app, actions, rerender }) => {
       autocapitalize: 'off',
       autocorrect: 'off',
       spellcheck: 'false',
-      value,
+      value: draft[id] ?? value,
       ...extra,
+      oninput: () => {
+        draft[id] = input.value;
+      },
     });
 
     return { input, node: h('div', { class: 'field' }, h('label', { class: 'field__label', for: id }, label), input) };
   };
   const owner = field('owner', 'GitHub-Konto (Name)', settings.owner, { placeholder: 'dein-konto' });
   const repo = field('repo', 'Repository', settings.repo);
-  const token = field('token', 'Schlüssel (Token)', settings.token, { type: 'password' });
+  const token = field('token', 'Schlüssel (Token)', settings.token, { type: showing ? 'text' : 'password' });
   const show = h('input', {
     type: 'checkbox',
     id: 'show',
+    checked: showing,
     onchange: () => {
-      token.input.type = show.checked ? 'text' : 'password';
+      showing = show.checked;
+      token.input.type = showing ? 'text' : 'password';
     },
   });
   const save = () => {
     // «konto/repository» or the whole address pasted into the first field fills both
     const pasted = parseRepo(owner.input.value);
-
-    actions.connect({
+    const typed = {
       owner: pasted ? pasted.owner : owner.input.value,
       repo: pasted ? pasted.repo : repo.input.value,
       token: token.input.value,
-    });
+    };
+
+    // saved: the fields show the kept values again
+    for (const id of Object.keys(draft)) {
+      delete draft[id];
+    }
+
+    actions.connect(typed);
   };
   const connected = app.status === 'ready' && !settings.demo && app.base;
   const stateLine =
@@ -140,6 +157,7 @@ export const settingsView = ({ app, actions, rerender }) => {
                   class: 'btn btn--bad',
                   onclick: () => {
                     asking = false;
+                    delete draft.token;
                     actions.forget();
                   },
                 },
