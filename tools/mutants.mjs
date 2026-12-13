@@ -199,6 +199,9 @@ export const LIB_MUTANTS = {
   'speak-never-stops': ['lib/speech.js', '      if (isMine) {\n        return;\n      }\n', ''],
   'speak-dead-button': ['js/ui.js', 'if (!speech?.canSpeak()) {', 'if (!speech) {'],
   'speak-voices-late': ['lib/speech.js', '    if (look()) {\n      onChange();\n    }\n', '    look();\n'],
+  'speak-hidden-with-form': ['js/views/question.js', '        listen,\n        isFormShown\n', '        isFormShown ? listen : null,\n        isFormShown\n'],
+  'speak-made-anew': ['js/views/question.js', '        listen,\n        isFormShown\n', '        speakButton(speech, item),\n        isFormShown\n'],
+  'speak-none-when-right': ['js/views/question.js', "{ class: 'row' }, listen, form(), pill())", "{ class: 'row' }, form(), pill())"],
   'search-clear-stays': ['js/views/words.js', '      clear.hidden = !view.query;\n      fill();', '      fill();'],
   // the level card and the dragging
   'card-picks-on-the-way': ['js/picker.js', 'const isAtRest = Math.abs(strip.scrollLeft - index * strip.clientWidth) < 2;', 'const isAtRest = true;'],

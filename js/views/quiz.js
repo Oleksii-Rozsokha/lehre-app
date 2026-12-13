@@ -461,13 +461,16 @@ const result = context => {
     h(
       'section',
       { class: 'tile tile--hero' },
-      h('p', { class: 'onhero' }, ['Quiz', scope?.name, left ? `noch ${wordsCount(left)}` : null].filter(Boolean).join(' · ')),
-      h('h1', { class: 'start__title' }, `Batch ${run.batch} ist fertig`),
       h(
         'div',
-        { class: 'state__head' },
-        h('span', { class: 'state__number state__number--accent' }, String(sum.right)),
-        h('span', {}, `von ${sum.total} genau`),
+        { class: 'score' },
+        h(
+          'div',
+          { class: 'score__text' },
+          h('p', { class: 'onhero' }, ['Quiz', scope?.name, left ? `noch ${wordsCount(left)}` : null].filter(Boolean).join(' · ')),
+          h('h1', { class: 'start__title' }, `Batch ${run.batch} ist fertig`),
+        ),
+        h('p', { class: 'score__sum' }, h('span', { class: 'score__number' }, String(sum.right)), ` von ${sum.total} genau`),
       ),
       h(
         'ul',

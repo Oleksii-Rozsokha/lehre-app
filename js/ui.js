@@ -150,14 +150,14 @@ export const keepChosenInView = root => {
 };
 
 /** The ▶ beside a word, or null on a device with no German voice: a dead button is worse than none. */
-export const speakButton = (speech, word, isSmall = false) => {
+export const speakButton = (speech, word) => {
   if (!speech?.canSpeak()) {
     return null;
   }
 
   const text = spokenOf(word);
   const onState = isOn => {
-    button.className = `speak${isSmall ? ' speak--small' : ''}${isOn ? ' speak--on' : ''}`;
+    button.className = `speak${isOn ? ' speak--on' : ''}`;
     button.setAttribute('aria-pressed', String(isOn));
   };
   const button = h('button', {

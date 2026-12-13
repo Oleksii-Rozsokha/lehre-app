@@ -86,7 +86,7 @@ const wordRow = (word, home, speech) => {
   );
 };
 
-const lektionName = ({ n, title }) => (title ? `L${n} ${title}` : `L${n}`);
+const lektionName = ({ n, title }, between = ' ') => (title ? `L${n}${between}${title}` : `L${n}`);
 
 /** The words of the book or the Lektion chosen: { caption, words, homeOf, parts }. */
 const ofBook = ({ book, n }) => {
@@ -96,7 +96,7 @@ const ofBook = ({ book, n }) => {
     const homes = new Map();
 
     book.lektionen.forEach(one =>
-      [...one.words, ...one.extra].forEach(word => homes.set(word.key, homes.get(word.key) ?? lektionName(one))),
+      [...one.words, ...one.extra].forEach(word => homes.set(word.key, homes.get(word.key) ?? lektionName(one, ' · '))),
     );
 
     return { caption: `Wörter in ${book.title}`, words: wordsOfBook(book), homeOf: word => homes.get(word.key) };

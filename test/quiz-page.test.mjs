@@ -75,7 +75,8 @@ test('a question: the Ukrainian alone; the field has the focus; nothing typed is
 
   assert.match(text(), /Frage 1 von 15/);
   assert.ok(NEWEST.includes(asked()));
-  assert.equal(text().replace(`про ${asked()}`, '').includes('wort'), false, 'the German is not on the screen');
+  assert.doesNotMatch(text().replace(`про ${asked()}`, ''), /wort\d/, 'the German is not on the screen');
+  assert.match(text(), /Schreib es auf Deutsch/);
   assert.equal(globalThis.document.activeElement, field('answer'));
   submit();
   assert.match(text(), /Schreib eine Antwort oder tipp auf „Weiß nicht“\./);
@@ -173,7 +174,7 @@ test('the last answer closes the batch; with no network it waits, and its words 
   submit();
 
   assert.match(text(), /Batch 1 ist fertig/);
-  assert.match(text(), /13von 15 genau/);
+  assert.match(text(), /13 von 15 genau/);
   assert.match(text(), /ganz falsch → wort/);
   assert.match(text(), /15 Antworten noch nicht gesendet\. Sie warten in diesem Browser\./);
   assert.match(text(), /Keine Verbindung zu GitHub\./);
@@ -283,7 +284,7 @@ test('× ends the batch: what is answered is written down, the rest stays in the
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
   await settle();
   assert.match(text(), /Batch 1 ist fertig/);
-  assert.match(text(), /2von 2 genau/);
+  assert.match(text(), /2 von 2 genau/);
   assert.match(status(), /Gesendet\./);
   assert.equal(puts().length, before + 1);
   assert.equal(files.get(puts().at(-1).name).trimEnd().split('\n').length, 2);
@@ -508,7 +509,7 @@ test('the example base: a quiz to look at, nothing kept, nothing sent', async ()
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
   await settle();
   assert.match(text(), /Im Beispiel wird nichts gespeichert\./);
-  assert.match(text(), /0von 1 genau/);
+  assert.match(text(), /0 von 1 genau/);
   // the first «Beenden» is the banner's: out of the example
   button('Beenden').listeners.click();
   await settle();

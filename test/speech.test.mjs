@@ -1,11 +1,13 @@
 // A word said aloud (lib/speech.js) and its button (js/ui.js), on a stand-in of the browser's voices.
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 
 import { createSpeech, germanVoice, spokenOf } from '../lib/speech.js';
 import { openBrowser } from '../tools/stand-in-browser.mjs';
 
+const vocabulary = JSON.parse(fs.readFileSync(new URL('../demo/vocabulary.json', import.meta.url), 'utf8'));
 const { items, main, settle, go, button, type, field } = openBrowser();
 const { speakButton } = await import('../js/ui.js');
 const { all, textOf } = await import('../tools/stand-in-browser.mjs');
@@ -99,8 +101,37 @@ test('the page: no button without a voice; when the voices come, every word and 
   assert.equal(speakers().length, 0, 'before the answer it would give it away');
   button('Weiß nicht').listeners.click();
   assert.equal(speakers().length, 1);
+
+  const [speaker] = speakers();
+
+  speaker.listeners.click();
   type('answer', 'x');
-  assert.equal(speakers().length, 0, 'hidden with the right form while he types');
+  assert.match(textOf(main), /versteckt, solange du schreibst/);
+  assert.deepEqual(speakers(), [speaker], 'the form is hidden while he copies it, the ▶ stays');
+  assert.equal(speaker.attributes['aria-pressed'], 'true', 'and it goes on speaking');
+
+  // the next word, answered right: a ▶ of its own, before the form
+  const submit = () => all(main).find(node => node.tag === 'form').listeners.submit({ preventDefault: () => {} });
+  const withClass = name => all(main).find(node => node.className === name);
+
+  type('answer', engine.said.at(-1).text);
+  await settle(450);
+  submit();
+  assert.match(textOf(main), /Frage 2 von 5/);
+  assert.equal(speakers().length, 0);
+
+  const prompt = textOf(withClass('quiz__prompt'));
+  const { key } = vocabulary.find(word => word.uk === prompt);
+
+  type('answer', key);
+  submit();
+  assert.match(textOf(main), /✓ genau/);
+  assert.deepEqual(speakers().map(one => one.attributes['aria-label']), [`Anhören: ${key}`]);
+  assert.notEqual(speakers()[0], speaker);
+
+  const order = all(withClass('quiz__zone'));
+
+  assert.ok(order.indexOf(speakers()[0]) < order.indexOf(withClass('quiz__form')));
 });
 
 test('the search field: × empties it and stays out of the way while it is empty', async () => {

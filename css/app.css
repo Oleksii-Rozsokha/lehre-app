@@ -54,6 +54,8 @@
   --r-card: 20px;
   --r-small: 12px;
   --r-pill: 999px;
+  /* where the page begins on a phone: under the «De» button */
+  --top: 96px;
 }
 
 /* the dark tokens stand twice: once for his own choice, once for the system's when he chose none */
@@ -224,9 +226,8 @@ button {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 1120px;
   margin: 0 auto;
-  padding: 68px 16px 48px;
+  padding: var(--top) 16px 48px;
 }
 
 .title {
@@ -292,7 +293,7 @@ button {
   border-radius: var(--r-pill);
   background: var(--btn);
   color: var(--on-btn);
-  font-weight: 600;
+  font-weight: 700;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
@@ -842,11 +843,6 @@ button {
   color: var(--on-btn);
 }
 
-.speak--small {
-  width: 44px;
-  height: 44px;
-}
-
 .speak__sign {
   margin-left: 3px;
   border: solid transparent;
@@ -989,7 +985,7 @@ button {
 
 .lektion__main,
 .lektion__side {
-  min-height: 56px;
+  min-height: 68px;
   text-decoration: none;
 }
 
@@ -1048,7 +1044,7 @@ button {
   color: var(--blue-text);
 }
 
-/* nothing to ask here: the words stay readable, the colour of a button goes */
+/* nothing to ask here: grey, and no ground of a button */
 .lektion__main--none,
 .lektion__side--none {
   background: transparent;
@@ -1059,9 +1055,13 @@ button {
   color: var(--muted);
 }
 
-.lektion__main--none .lektion__name,
 .lektion__side--none .lektion__extra {
+  font-weight: 600;
+}
+
+.lektion__main--none .lektion__name {
   font-weight: 400;
+  color: var(--muted);
 }
 
 .door__side {
@@ -1121,7 +1121,6 @@ button {
 .gate__open {
   min-height: 48px;
   margin-left: auto;
-  font-weight: 700;
 }
 
 .gate--blue .gate__open {
@@ -1195,7 +1194,7 @@ button {
   grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 8px;
-  min-height: 48px;
+  min-height: 60px;
   padding: 6px 12px;
   border-radius: var(--r-small);
   background: var(--soft);
@@ -1212,10 +1211,6 @@ button {
 .tile--hero {
   background: var(--hero);
   color: var(--on-hero);
-}
-
-.state__number--accent {
-  color: var(--accent);
 }
 
 .btn--accent {
@@ -1255,7 +1250,7 @@ button {
 
 /* on a phone the head stands in one line with the «De» button of the menu, unless a banner is above it */
 .quiz:first-child .quiz-head {
-  margin: -60px 0 0 62px;
+  margin: calc(8px - var(--top)) 0 0 62px;
 }
 
 .quiz-head__line {
@@ -1277,7 +1272,7 @@ button {
 }
 
 .quiz-head__name {
-  margin-top: -6px;
+  margin-top: -2px;
   padding-right: 12px;
   overflow: hidden;
   font-size: 12px;
@@ -1287,12 +1282,15 @@ button {
 }
 
 .quiz-head__leave {
+  flex: none;
   width: 44px;
-  height: 40px;
+  height: 44px;
+  margin-top: 2px;
   border: 0;
-  background: transparent;
+  border-radius: 50%;
+  background: var(--hero2);
   color: var(--on-hero);
-  font-size: 26px;
+  font-size: 24px;
   line-height: 1;
 }
 
@@ -1317,9 +1315,15 @@ button {
   background: var(--accent);
 }
 
+.quiz__word {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .quiz__prompt {
   font-size: 30px;
-  line-height: 1.15;
+  line-height: 1.1;
   font-weight: 700;
 }
 
@@ -1338,6 +1342,30 @@ button {
 
 .quiz__zone .chip {
   background: var(--surface);
+}
+
+/* one line each on the narrowest phone too: what stands here pushes the field down to the keyboard */
+.quiz__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quiz__hidden {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.quiz__hidden .chip {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .quiz__form {
@@ -1482,8 +1510,42 @@ button {
   gap: 10px;
 }
 
+/* side by side where both fit, else one under the other: their words never break */
 .ended .btn {
   flex: 1 1 140px;
+  white-space: nowrap;
+}
+
+.ended .btn--accent {
+  flex-basis: 200px;
+}
+
+.score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 24px;
+}
+
+.score__text {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.score__sum {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.score__number {
+  margin-right: 4px;
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .result {
@@ -1695,6 +1757,14 @@ button {
   .lektion__side {
     padding: 6px 8px;
   }
+
+  .quiz__zone {
+    padding: 12px 10px;
+  }
+
+  .quiz__hidden .chip {
+    padding: 0 10px;
+  }
 }
 
 /* --- wider screens --- */
@@ -1702,6 +1772,10 @@ button {
 @media (min-width: 480px) {
   .tile {
     padding: 24px;
+  }
+
+  .quiz__prompt {
+    font-size: 36px;
   }
 
   .word__de {
@@ -1764,6 +1838,8 @@ button {
 
   .main {
     width: 100%;
+    /* the boards' column: 1120 px between the margins */
+    max-width: 1184px;
     padding: 28px 32px 48px;
   }
 
@@ -1777,7 +1853,7 @@ button {
   }
 
   .quiz__prompt {
-    font-size: 36px;
+    font-size: 44px;
   }
 }
 
