@@ -1,5 +1,6 @@
 // Runs the tests once clean and once per mutant, one process after another. A clean run must be
-// green; every mutant must be red (a failed or a cancelled test). `node tools/run-mutants.mjs`.
+// green; every mutant must be red (a failed or a cancelled test). `node tools/run-mutants.mjs`;
+// `--only grading-` runs the mutants whose names begin so.
 // (It lives in tools/: `node --test test/` runs every file of test/ as a test.)
 // The probe's mutants are applied in memory (PROBE_MUTANT); the others on a copy of this folder.
 
@@ -43,6 +44,9 @@ const run = (cwd, file, mutant) => {
   };
 };
 
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : '';
+const chosen = mutants => Object.entries(mutants).filter(([name]) => name.startsWith(only));
+
 let survived = 0;
 let cleanExit = 0;
 
@@ -75,13 +79,13 @@ const clean = file => {
 
 clean('test/probe.test.mjs');
 
-for (const name of Object.keys(MUTANTS)) {
+for (const [name] of chosen(MUTANTS)) {
   report(name, run(root, 'test/probe.test.mjs', name));
 }
 
 clean('test/');
 
-for (const [name, [file, from, to]] of Object.entries(LIB_MUTANTS)) {
+for (const [name, [file, from, to]] of chosen(LIB_MUTANTS)) {
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'lehre-app-mutant-'));
 
   try {
@@ -104,7 +108,7 @@ for (const [name, [file, from, to]] of Object.entries(LIB_MUTANTS)) {
   }
 }
 
-const total = Object.keys(MUTANTS).length + Object.keys(LIB_MUTANTS).length;
+const total = chosen(MUTANTS).length + chosen(LIB_MUTANTS).length;
 
 console.log(`mutants: ${total}, survived: ${survived}`);
-process.exitCode = cleanExit === 0 && survived === 0 ? 0 : 1;
+process.exitCode = cleanExit === 0 && survived === 0 && total > 0 ? 0 : 1;

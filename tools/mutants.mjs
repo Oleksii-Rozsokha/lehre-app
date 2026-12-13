@@ -69,4 +69,14 @@ export const LIB_MUTANTS = {
   'kept-copy-unread': ['js/app.js', 'app.base = readCache(storage);', 'app.base = null;'],
   'csp-any-host': ['index.html', "connect-src 'self' https://api.github.com;", 'connect-src *;'],
   'csp-inline-script': ['index.html', "script-src 'self';", "script-src 'self' 'unsafe-inline';"],
+  // lib/grading.js is generated: these show that its tests would see another rule
+  'grading-other-near': ['lib/grading.js', 'want.length >= 6 ? 2 : 1', 'want.length >= 6 ? 3 : 1'],
+  'grading-article-unsaid': ['lib/grading.js', 'notes.push("article");', ''],
+  'grading-wrong-article-passes': ['lib/grading.js', 'if (his.article && his.article !== want.article) {', 'if (false) {'],
+  'grading-sie-is-Sie': ['lib/grading.js', 'if (verdict === "case" && isByCase(want.rest)) {', 'if (false) {'],
+  'grading-line-like-a-word': ['lib/grading.js', 'return line && verdict !== "right" && cls !== "dontknow" ? "chat" : verdict;', 'return verdict;'],
+  'grading-sense-counts': ['lib/grading.js', 'var isLine = (key) => key.split("#")[0]', 'var isLine = (key) => key'],
+  'grading-no-sit': ['lib/grading.js', '} : { ...answer, sit };', '} : { ...answer };'],
+  'grading-learn-lost': ['lib/grading.js', 'learn: isToLearn(entry),', 'learn: false,'],
+  'grading-any-switch': ['lib/grading.js', 'return problems.length ? new Error(problems.join("; ")) : data;', 'return data;'],
 };
