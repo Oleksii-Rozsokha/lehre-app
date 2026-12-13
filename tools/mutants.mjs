@@ -67,6 +67,13 @@ export const LIB_MUTANTS = {
   'save-keeps-old-copy': ['js/app.js', '// another account or key: the copy kept from the old one must not show under the new\n    dropCache(storage);', ''],
   'kept-copy-unsaid': ['js/app.js', 'app.stale = Boolean(app.base);', 'app.stale = false;'],
   'kept-copy-unread': ['js/app.js', 'app.base = readCache(storage);', 'app.base = null;'],
+  'draft-unmarked-on-shelf': ['js/views/grammar.js', 'one.draft ? draftBadge() : null,', 'null,'],
+  'draft-unmarked-on-topic': ['js/views/grammar.js', "shelf.draft ? h('p', {}, draftBadge()) : null,", 'null,'],
+  'draft-read-as-checked': ['js/views/grammar.js', 'loadGrammar(source, name, shelf.draft)', 'loadGrammar(source, name)'],
+  'draft-wins': ['lib/books.js', 'drafts.filter(name => !taken.has(name))', 'drafts'],
+  'extra-first': ['lib/books.js', "return name === EXTRA ? [1, ''] : [2, name];", "return name === EXTRA ? [0, ''] : [2, name];"],
+  'checked-marked': ['lib/books.js', 'label: bookLabel(name), draft: false }', 'label: bookLabel(name), draft: true }'],
+  'drafts-unread': ['lib/base.js', "grammarDraft: drafts.filter(name => name.endsWith('.md')).sort(),", 'grammarDraft: [],'],
   'csp-any-host': ['index.html', "connect-src 'self' https://api.github.com;", 'connect-src *;'],
   'csp-inline-script': ['index.html', "script-src 'self';", "script-src 'self' 'unsafe-inline';"],
 };

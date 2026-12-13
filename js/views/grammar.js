@@ -1,15 +1,12 @@
 // «Grammatik»: the books of the base (grammar/<book>.md), a book's topics, one topic on its page.
 
 import { loadGrammar } from '../../lib/base.js';
+import { bookShelves } from '../../lib/books.js';
 import { parseMarkdown, topicsOf } from '../../lib/markdown.js';
 import { errorTile, h } from '../ui.js';
 
-/** a2-1.md → «A2.1»; another name without its «.md» */
-const bookLabel = name => {
-  const found = /^([abc])(\d)-(\d)\.md$/i.exec(name);
-
-  return found ? `${found[1].toUpperCase()}${found[2]}.${found[3]}` : name.replace(/\.md$/, '');
-};
+/** The mark of a book nobody has checked yet: on its shelf and on each of its pages. */
+const draftBadge = () => h('span', { class: 'badge' }, 'Entwurf · nicht geprüft');
 
 const spans = list => list.map(span => (span.bold ? h('strong', {}, span.text) : span.text));
 const textOf = list => list.map(span => span.text).join('');
@@ -74,30 +71,35 @@ const read = text => {
 export const grammarView = ({ base, source, route, rerender, memo }) => {
   const head = h('h1', { class: 'title' }, 'Grammatik');
 
-  if (base.grammar.length === 0) {
+  // a copy of the base kept before drafts existed has no list of them
+  const shelves = bookShelves(base.grammar, base.grammarDraft ?? []);
+
+  if (shelves.length === 0) {
     return [head, h('section', { class: 'tile' }, h('p', { class: 'muted' }, 'Noch keine Grammatik in der Datenbank.'))];
   }
 
-  const name = base.grammar.includes(route[1]) ? route[1] : base.grammar[0];
+  const shelf = shelves.find(one => one.name === route[1]) ?? shelves[0];
+  const { name } = shelf;
   const books = h(
     'div',
     { class: 'chips', 'aria-label': 'Buch' },
-    base.grammar.map(book =>
+    shelves.map(one =>
       h(
         'a',
         {
-          class: `chip${book === name ? ' chip--on' : ''}`,
-          href: `#/grammatik/${encodeURIComponent(book)}`,
-          'aria-current': book === name ? 'true' : null,
+          class: `chip${one.name === name ? ' chip--on' : ''}`,
+          href: `#/grammatik/${encodeURIComponent(one.name)}`,
+          'aria-current': one.name === name ? 'true' : null,
         },
-        bookLabel(book),
+        one.label,
+        one.draft ? draftBadge() : null,
       ),
     ),
   );
   const kept = memo.grammar.get(name);
 
   if (!kept) {
-    loadGrammar(source, name)
+    loadGrammar(source, name, shelf.draft)
       .then(text => memo.grammar.set(name, read(text)))
       .catch(error => memo.grammar.set(name, error))
       .then(rerender);
@@ -115,8 +117,9 @@ export const grammarView = ({ base, source, route, rerender, memo }) => {
 
   if (topic) {
     return [
-      h('a', { class: 'chip', href: `#/grammatik/${encodeURIComponent(name)}` }, `‹ ${bookLabel(name)} · alle Themen`),
+      h('a', { class: 'chip', href: `#/grammatik/${encodeURIComponent(name)}` }, `‹ ${shelf.label} · alle Themen`),
       h('h1', { class: 'title', lang: 'uk' }, topic.title),
+      shelf.draft ? h('p', {}, draftBadge()) : null,
       h('article', { class: 'tile prose', lang: 'uk' }, topic.blocks.map(blockNode)),
       h(
         'div',
@@ -130,6 +133,9 @@ export const grammarView = ({ base, source, route, rerender, memo }) => {
   return [
     head,
     books,
+    shelf.draft
+      ? h('p', { class: 'row' }, draftBadge(), h('span', { class: 'muted small' }, 'Hier können noch Fehler sein.'))
+      : null,
     kept.intro.length
       ? h(
           'section',

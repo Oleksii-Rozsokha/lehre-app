@@ -123,6 +123,32 @@ Er frötzt den Zwirbel aus.
 Він вифрьоцовує цвірбель.
 `;
 
+const draft = `# Beispielbuch A1.1 — граматика (вигадана чернетка)
+
+Цю книжку ще ніхто не звірив: так виглядає чернетка.
+
+---
+
+## L1 · sein — бути
+
+**Правило:** форми треба вивчити напамʼять.
+
+| Особа | Форма |
+|---|---|
+| ich | bin |
+| du | bist |
+
+Ich bin ein Flurb.
+Я флурб.
+
+---
+
+## L2 · kein — заперечення
+
+Das ist kein Krapfel.
+Це не крапфель.
+`;
+
 const write = (name, value) => {
   const file = path.join(demo, name);
 
@@ -141,5 +167,7 @@ for (const [name, keys] of Object.entries(days)) {
 }
 
 write('grammar/index.json', ['a2-1.md']);
+write('grammar-draft/index.json', ['a1-1.md']);
+write('grammar-draft/a1-1.md', draft);
 write('grammar/a2-1.md', grammar);
 console.log(`demo: ${vocabulary.length} words, ${instructions.length} instructions, ${Object.keys(days).length} days`);

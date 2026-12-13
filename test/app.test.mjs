@@ -213,6 +213,29 @@ test('the words of his base are on the screen; a day is read when it is opened',
   button('Lektion').listeners.click();
 });
 
+test('grammar: the shelves in his order; a book nobody checked is marked on its shelf and on its pages', async () => {
+  const badges = () => all(main).filter(node => node.className === 'badge').map(textOf);
+  const shelves = () => all(main).filter(node => node.tag === 'a' && node.className.startsWith('chip')).map(textOf);
+
+  await go('#/grammatik');
+  // the first shelf opens: the draft, read from its own folder
+  assert.deepEqual(shelves(), ['A1.1Entwurf · nicht geprüft', 'A2.1']);
+  assert.match(requests.at(-1).url, /contents\/grammar-draft\/a1-1\.md$/);
+  assert.deepEqual(badges(), ['Entwurf · nicht geprüft', 'Entwurf · nicht geprüft'], 'on the shelf and over the topics');
+  assert.match(textOf(main), /sein — бути/);
+
+  await go('#/grammatik/a1-1.md/1');
+  assert.deepEqual(badges(), ['Entwurf · nicht geprüft'], 'on a topic\'s page');
+
+  await go('#/grammatik/a2-1.md');
+  assert.match(requests.at(-1).url, /contents\/grammar\/a2-1\.md$/);
+  assert.deepEqual(badges(), ['Entwurf · nicht geprüft'], 'only the other shelf carries the mark');
+  await go('#/grammatik/a2-1.md/1');
+  assert.deepEqual(badges(), [], 'a checked book has no mark');
+
+  await go('#/woerter');
+});
+
 test('the next visit with no network shows the copy kept from the last one, and says so', async () => {
   network = 'offline';
   // a new visit: the page's script runs anew, over the same storage
