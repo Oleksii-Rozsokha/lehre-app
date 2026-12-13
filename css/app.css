@@ -776,6 +776,22 @@ button {
   background: transparent;
 }
 
+.search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search__clear {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: -14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--soft);
+  font-size: 22px;
+  line-height: 1;
+}
+
 .search:focus-within {
   outline: 3px solid var(--blue-text);
   outline-offset: 2px;
@@ -805,6 +821,52 @@ button {
   padding: 10px 12px;
   border-radius: var(--r-card);
   background: var(--soft);
+}
+
+.word--spoken {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+}
+
+/* --- a word said aloud --- */
+
+.speak {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--btn);
+  color: var(--on-btn);
+}
+
+.speak--small {
+  width: 44px;
+  height: 44px;
+}
+
+.speak__sign {
+  margin-left: 3px;
+  border: solid transparent;
+  border-width: 6px 0 6px 10px;
+  border-left-color: currentColor;
+}
+
+/* it speaks: yellow, and the sign is the square that stops it */
+.speak--on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.speak--on .speak__sign {
+  width: 12px;
+  height: 12px;
+  margin-left: 0;
+  border: 0;
+  border-radius: 3px;
+  background: currentColor;
 }
 
 .word__body {

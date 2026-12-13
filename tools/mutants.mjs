@@ -191,6 +191,15 @@ export const LIB_MUTANTS = {
   'page-slides-always': ['js/app.js', '    app.memo.isLevelFresh = false;\n', ''],
   'page-card-unplaced': ['js/app.js', '    context.shelf.card.place(picked.of(context.shelf.levels)?.level);\n', ''],
   'page-redrawn-question': ['js/ui.js', 'if (parent.children[index] !== node) {', 'if (true) {'],
+  // a word said aloud
+  'speak-over-the-net': ['lib/speech.js', 'isGerman(voice) && voice.localService', 'isGerman(voice)'],
+  'speak-any-language': ['lib/speech.js', 'isGerman(voice) && voice.localService', 'voice.localService'],
+  'speak-plural-ending': ['lib/speech.js', "group === 'noun' ? de.split(',')[0] : de", 'de'],
+  'speak-late-end': ['lib/speech.js', 'if (stop === mine) {', 'if (true) {'],
+  'speak-never-stops': ['lib/speech.js', '      if (isMine) {\n        return;\n      }\n', ''],
+  'speak-dead-button': ['js/ui.js', 'if (!speech?.canSpeak()) {', 'if (!speech) {'],
+  'speak-voices-late': ['lib/speech.js', '    if (look()) {\n      onChange();\n    }\n', '    look();\n'],
+  'search-clear-stays': ['js/views/words.js', '      clear.hidden = !view.query;\n      fill();', '      fill();'],
   // the level card and the dragging
   'card-picks-on-the-way': ['js/picker.js', 'const isAtRest = Math.abs(strip.scrollLeft - index * strip.clientWidth) < 2;', 'const isAtRest = true;'],
   'card-beyond-the-end': ['js/picker.js', 'index < 0 || index >= levels.length || ', ''],

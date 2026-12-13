@@ -15,7 +15,7 @@ import {
   stateOfWord,
 } from '../../lib/words.js';
 import { bookRow } from '../picker.js';
-import { errorTile, h, markPill, problemTile, stateTile } from '../ui.js';
+import { errorTile, h, markPill, problemTile, speakButton, stateTile } from '../ui.js';
 
 export const GROUP_NAMES = {
   noun: 'Nomen',
@@ -57,13 +57,15 @@ export const freshWordsView = () => ({
   panel: null,
 });
 
-const wordRow = (word, home) => {
+const wordRow = (word, home, speech) => {
   const article = articleOf(word);
   const sub = [word.forms, home].filter(Boolean).join(' · ');
+  const speak = speakButton(speech, word);
 
   return h(
     'li',
-    { class: 'word' },
+    { class: `word${speak ? ' word--spoken' : ''}` },
+    speak,
     h(
       'div',
       { class: 'word__body' },
@@ -138,7 +140,7 @@ const ofOneDay = ({ base, source, memo, rerender }, day) => {
 };
 
 export const wordsView = context => {
-  const { base, choice, memo, rerender, shelf } = context;
+  const { base, choice, memo, rerender, shelf, speech } = context;
   const view = memo.words;
   const chosen = choice.of(shelf.levels);
   const isDay = view.mode === 'tag';
@@ -191,7 +193,7 @@ export const wordsView = context => {
     const stated = view.state === 'all' ? here.words : here.words.filter(word => stateOfWord(word) === view.state);
     const shown = sortWords(search(filterWords(stated, view), view.query), view.order);
     const keys = new Set(shown.map(word => word.key));
-    const row = word => wordRow(word, here.homeOf(word));
+    const row = word => wordRow(word, here.homeOf(word), speech);
 
     list.replaceChildren(
       ...(here.parts && view.order === 'book'
@@ -273,15 +275,34 @@ export const wordsView = context => {
     value: view.query,
     oninput: () => {
       view.query = input.value;
+      clear.hidden = !view.query;
       fill();
     },
   });
+  const clear = h(
+    'button',
+    {
+      type: 'button',
+      class: 'search__clear',
+      'aria-label': 'Suche löschen',
+      onclick: () => {
+        input.value = '';
+        view.query = '';
+        clear.hidden = true;
+        fill();
+        input.focus();
+      },
+    },
+    '×',
+  );
+
+  clear.hidden = !view.query;
   /** only the kinds of word that stand on this shelf, and those already picked */
   const groups = Object.keys(GROUP_NAMES).filter(
     group => view.groups.has(group) || here.words.some(word => word.group === group),
   );
   const tools = [
-    h('div', { class: 'search' }, input),
+    h('div', { class: 'search' }, input, clear),
     h(
       'div',
       { class: 'tools' },

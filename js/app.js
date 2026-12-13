@@ -8,6 +8,7 @@ import { courseOf, currentBook } from '../lib/course.js';
 import { createClient } from '../lib/github.js';
 import { localDay } from '../lib/grading.js';
 import { markSource } from '../lib/mark-source.js';
+import { createSpeech } from '../lib/speech.js';
 import { listenForDrags } from './drag.js';
 import { levelCard } from './picker.js';
 import { forgetKey, readSettings, writeSettings } from './settings.js';
@@ -44,6 +45,9 @@ const storage = (() => {
 
 /** level, book, Lektion: one choice for the Wörterbuch and the Quiz, kept in this browser */
 const choice = createChoice(storage);
+
+/** a German voice of this device, if it has one */
+const speech = createSpeech(window.speechSynthesis, () => render());
 
 const freshMemo = () => ({
   words: freshWordsView(),
@@ -404,6 +408,7 @@ function render() {
     rerender: render,
     answers: kept,
     choice: picked,
+    speech,
     shelf: base && shelfOf(app.base, base, picked),
     to: target(),
   };

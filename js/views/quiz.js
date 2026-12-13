@@ -114,7 +114,7 @@ const prepare = (context, plan, scope) => {
 };
 
 const openScreen = (context, run) => {
-  const { actions, answers, base, memo, rerender } = context;
+  const { actions, answers, base, memo, rerender, speech } = context;
   const view = memo.quiz;
   const close = last => {
     view.screen = null;
@@ -128,6 +128,7 @@ const openScreen = (context, run) => {
     run,
     name: scopeOf(context, run.plan)?.name ?? '',
     grading: base.grading,
+    speech,
     // kept in the browser before the verdict is shown; the last answer closes the batch at once
     onAnswer: next => {
       if (next.answers.length < next.items.length) {

@@ -2,7 +2,7 @@
 // a field that is built anew would drop the phone's keyboard after every answer.
 
 import { answerRun, currentItem, gradeOf, isRetyped } from '../../lib/quiz.js';
-import { h } from '../ui.js';
+import { h, speakButton } from '../ui.js';
 
 /** a second press this soon after the answer is the same press doubled: it must not skip the right form */
 const GUARD_MS = 400;
@@ -30,11 +30,11 @@ const ruleOf = (note, item) =>
 const keepFocus = event => event.preventDefault();
 
 /**
- * @param {{ run: object, name: string, grading: object, onAnswer: (run: object) => void, onDone: (run: object) => void,
+ * @param {{ run: object, name: string, grading: object, speech?: object, onAnswer: (run: object) => void, onDone: (run: object) => void,
  *   onLeave: (run: object) => void }} options name: what the quiz is over · onAnswer: after every answer, before anything is shown ·
  *   onDone: he has seen the last one · onLeave: the ×, with what is answered so far
  */
-export const questionScreen = ({ run, name, grading, onAnswer, onDone, onLeave }) => {
+export const questionScreen = ({ run, name, grading, speech, onAnswer, onDone, onLeave }) => {
   let current = run;
   let item = currentItem(run);
   /** ask · done (right or a slip) · retype (the right form is typed again) */
@@ -96,6 +96,7 @@ export const questionScreen = ({ run, name, grading, onAnswer, onDone, onLeave }
     return h('span', { class: `verdict verdict--${name}` }, `${VERDICTS[name].sign} ${VERDICTS[name].label}`);
   };
   const form = () => h('span', { class: 'quiz__form', lang: 'de' }, item.shown);
+  const listen = () => speakButton(speech, item, true);
   /** the word had an answer earlier that day, in this quiz or another one */
   const isAgain = () => (run.again ?? []).includes(item.key);
   const again = () =>
@@ -110,7 +111,7 @@ export const questionScreen = ({ run, name, grading, onAnswer, onDone, onLeave }
 
     if (phase === 'done') {
       zone.replaceChildren(
-        h('div', { class: 'row' }, form(), pill()),
+        h('div', { class: 'row' }, form(), listen(), pill()),
         ...grade.notes.map(one =>
           h('p', { class: 'small' }, `${ruleOf(one, item)} `, h('b', { lang: 'de' }, item.want.join(' / '))),
         ),
@@ -125,7 +126,7 @@ export const questionScreen = ({ run, name, grading, onAnswer, onDone, onLeave }
         'div',
         { class: 'row' },
         isFormShown
-          ? form()
+          ? [form(), listen()]
           : [
               h('span', { class: 'muted' }, 'versteckt, solange du schreibst'),
               h(
