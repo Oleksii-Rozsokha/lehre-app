@@ -12,7 +12,7 @@ import {
   parseRepo,
   toBase64,
 } from '../lib/github.js';
-import { bookLabel, bookShelves } from '../lib/books.js';
+import { bookLabel, bookShelves, defaultShelf } from '../lib/books.js';
 import { parseMarkdown, spansOf, topicsOf } from '../lib/markdown.js';
 import {
   NO_LEKTION,
@@ -566,6 +566,18 @@ test('books: the shelves in his order, each with its name; a checked book hides 
   );
   assert.deepEqual(bookShelves(['a2-1.md']), [{ name: 'a2-1.md', label: 'A2.1', draft: false }]);
   assert.deepEqual(bookShelves([], []), []);
+});
+
+test('books: the shelf he opened last opens again; before any, the book of the highest level', () => {
+  const shelves = bookShelves(['a2-1.md'], ['a1-1.md', 'a1-2.md', 'outside-books.md', 'notes.md']);
+  const opens = last => defaultShelf(shelves, last)?.name;
+
+  assert.equal(opens(''), 'a2-1.md', 'not the first shelf, not Extra, not a file of another name');
+  assert.equal(opens('a1-2.md'), 'a1-2.md');
+  assert.equal(opens('outside-books.md'), 'outside-books.md');
+  assert.equal(opens('gone.md'), 'a2-1.md', 'a book that is no longer there');
+  assert.equal(defaultShelf(bookShelves([], ['outside-books.md', 'notes.md']), '')?.name, 'outside-books.md');
+  assert.equal(defaultShelf([], 'a2-1.md'), null);
 });
 
 test('base: a GitHub source reads through the client and lists files only', async () => {

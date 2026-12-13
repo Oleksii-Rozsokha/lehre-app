@@ -217,19 +217,31 @@ test('grammar: the shelves in his order; a book nobody checked is marked on its 
   const badges = () => all(main).filter(node => node.className === 'badge').map(textOf);
   const shelves = () => all(main).filter(node => node.tag === 'a' && node.className.startsWith('chip')).map(textOf);
 
+  const chosen = () => all(main).filter(node => node.className === 'chip chip--on').map(textOf);
+
   await go('#/grammatik');
-  // the first shelf opens: the draft, read from its own folder
-  assert.deepEqual(shelves(), ['A1.1Entwurf · nicht geprüft', 'A2.1']);
+  // never opened before: the book of his level opens, not the first shelf (a draft)
+  assert.deepEqual(shelves(), ['A1.1Entwurf', 'A2.1']);
+  assert.deepEqual(chosen(), ['A2.1']);
+  assert.match(requests.at(-1).url, /contents\/grammar\/a2-1\.md$/);
+  assert.deepEqual(badges(), ['Entwurf'], 'only the other shelf carries a mark');
+  assert.equal(items.has('lehre:grammar-book'), false, 'a shelf that opened by itself is not «his last»');
+
+  // the draft, read from its own folder; from now on it is the shelf that opens
+  await go('#/grammatik/a1-1.md');
   assert.match(requests.at(-1).url, /contents\/grammar-draft\/a1-1\.md$/);
-  assert.deepEqual(badges(), ['Entwurf · nicht geprüft', 'Entwurf · nicht geprüft'], 'on the shelf and over the topics');
+  assert.deepEqual(badges(), ['Entwurf', 'Entwurf · nicht geprüft'], 'short on the shelf, whole over the topics');
   assert.match(textOf(main), /sein — бути/);
+  assert.equal(items.get('lehre:grammar-book'), 'a1-1.md');
+  await go('#/grammatik');
+  assert.deepEqual(chosen(), ['A1.1Entwurf']);
 
   await go('#/grammatik/a1-1.md/1');
   assert.deepEqual(badges(), ['Entwurf · nicht geprüft'], 'on a topic\'s page');
 
   await go('#/grammatik/a2-1.md');
-  assert.match(requests.at(-1).url, /contents\/grammar\/a2-1\.md$/);
-  assert.deepEqual(badges(), ['Entwurf · nicht geprüft'], 'only the other shelf carries the mark');
+  assert.equal(items.get('lehre:grammar-book'), 'a2-1.md');
+  assert.deepEqual(badges(), ['Entwurf'], 'only the other shelf carries a mark');
   await go('#/grammatik/a2-1.md/1');
   assert.deepEqual(badges(), [], 'a checked book has no mark');
 

@@ -146,6 +146,10 @@ const actions = {
       : 'Der Schlüssel ist aus diesem Browser gelöscht.';
     connect();
   },
+  rememberBook: name => {
+    writeSettings({ grammarBook: name });
+    app.settings = { ...app.settings, grammarBook: name };
+  },
   setTheme: theme => {
     writeSettings({ theme });
     app.settings = { ...app.settings, theme };

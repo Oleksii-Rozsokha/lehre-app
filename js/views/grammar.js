@@ -1,7 +1,7 @@
 // «Grammatik»: the books of the base (grammar/<book>.md), a book's topics, one topic on its page.
 
 import { loadGrammar } from '../../lib/base.js';
-import { bookShelves } from '../../lib/books.js';
+import { bookShelves, defaultShelf } from '../../lib/books.js';
 import { parseMarkdown, topicsOf } from '../../lib/markdown.js';
 import { errorTile, h } from '../ui.js';
 
@@ -68,7 +68,7 @@ const read = text => {
   };
 };
 
-export const grammarView = ({ base, source, route, rerender, memo }) => {
+export const grammarView = ({ app, actions, base, source, route, rerender, memo }) => {
   const head = h('h1', { class: 'title' }, 'Grammatik');
 
   // a copy of the base kept before drafts existed has no list of them
@@ -78,8 +78,14 @@ export const grammarView = ({ base, source, route, rerender, memo }) => {
     return [head, h('section', { class: 'tile' }, h('p', { class: 'muted' }, 'Noch keine Grammatik in der Datenbank.'))];
   }
 
-  const shelf = shelves.find(one => one.name === route[1]) ?? shelves[0];
+  const asked = shelves.find(one => one.name === route[1]);
+  const shelf = asked ?? defaultShelf(shelves, app.settings.grammarBook);
   const { name } = shelf;
+
+  // the shelf he opens is the one that opens next time
+  if (asked && asked.name !== app.settings.grammarBook) {
+    actions.rememberBook(asked.name);
+  }
   const books = h(
     'div',
     { class: 'chips', 'aria-label': 'Buch' },
@@ -92,7 +98,8 @@ export const grammarView = ({ base, source, route, rerender, memo }) => {
           'aria-current': one.name === name ? 'true' : null,
         },
         one.label,
-        one.draft ? draftBadge() : null,
+        // short on the chip; the whole mark stands under the row and on each of the book's pages
+        one.draft ? h('span', { class: 'badge' }, 'Entwurf') : null,
       ),
     ),
   );
