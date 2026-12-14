@@ -55,7 +55,7 @@ test('the marks after each day: every case the PC answered', () => {
 });
 
 test('the base as it lies: the marks, the words waiting, the words answered today', () => {
-  assert.equal(base.cases.length, 33);
+  assert.equal(base.cases.length, 38);
 
   for (const { name, today, files, unsent, marks, waiting, answered } of base.cases.filter(one => !one.error)) {
     const inBrowser = Object.entries(unsent).map(([path, text]) => ({ path, text }));
@@ -73,7 +73,20 @@ test('no book, a broken one, no switches: an error that names the file, never «
   }
 });
 
-test('the files a count needs are enough for it, and taken/ is never one of them', () => {
+test('a file of the base that was not read: an error with its path, never a mark without it', () => {
+  const { files, today } = base.cases.find(({ name }) => name === "the chat's marks of today");
+
+  for (const path of filesToCount(Object.keys(files))) {
+    const lost = { ...files, [path]: undefined };
+
+    assert.throws(() => countMarks({ files: lost, today }), { message: `${path}: not read` });
+  }
+
+  // another file of the base is none of its business
+  assert.doesNotThrow(() => countMarks({ files: { ...files, 'lektion.json': undefined }, today }));
+});
+
+test('the files a count needs are enough for it; a closed day of chat/ and taken/ is not one of them', () => {
   for (const { name, today, files } of base.cases.filter(one => !one.error)) {
     const others = ['vocabulary.json', 'books/a1-1.json', 'answers/README.md', 'marks/x.json'];
     const needed = filesToCount([...Object.keys(files), ...others]);
@@ -82,9 +95,9 @@ test('the files a count needs are enough for it, and taken/ is never one of them
       needed.filter(path => path.startsWith(`${kind}/`)).map(path => path.slice(kind.length + 1, kind.length + 11));
     const [book, ...more] = daysOf('marks');
 
-    assert.ok(needed.every(path => path in files && !path.startsWith('taken/')), name);
+    assert.ok(needed.every(path => path in files), name);
     assert.deepEqual(more, [], `${name}: one book is enough`);
-    assert.ok(daysOf('chat').every(day => day > book), `${name}: the chat's closed days are in the book`);
+    assert.ok([...daysOf('chat'), ...daysOf('taken')].every(day => day > book), `${name}: closed days are in the book`);
     assert.deepEqual(countMarks({ files: some, today }).marks, countMarks({ files, today }).marks, name);
   }
 
