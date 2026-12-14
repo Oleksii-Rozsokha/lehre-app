@@ -77,38 +77,94 @@ test('the words of his base are on the screen; a day is read when it is opened',
   button('Buch').listeners.click();
 });
 
-test('grammar: the shelves in his order; a book nobody checked is marked on its shelf and on its pages', async () => {
-  const badges = () => all(main).filter(node => node.className === 'badge').map(textOf);
-  const shelves = () => all(main).filter(node => node.tag === 'a' && node.className.startsWith('chip')).map(textOf);
+const withClass = name => all(main).filter(node => node.className?.split(' ').includes(name));
+/** the books' row: «A1.1 · Entwurf», the open one with a star */
+const shelves = () => withClass('book').map(node => `${node.children.map(textOf).join(' · ')}${node.className.includes('--on') ? '*' : ''}`);
+const labelled = label => all(main).find(node => node.attributes?.['aria-label'] === label);
 
-  const chosen = () => all(main).filter(node => node.className === 'chip chip--on').map(textOf);
+test('grammar: the level card and the books are those of the Wörterbuch, with one choice', async () => {
+  const badges = () => withClass('badge').map(textOf);
 
   await go('#/grammatik');
-  // never opened before: the book of his level opens, not the first shelf (a draft)
-  assert.deepEqual(shelves(), ['A1.1Entwurf', 'A2.1']);
-  assert.deepEqual(chosen(), ['A2.1']);
+  // nothing picked yet: the book he learns from now
+  assert.deepEqual(shelves(), ['Hier! A2.1 · Buch · aktuell*', 'Extra · Entwurf']);
   assert.match(requests.at(-1).url, /contents\/grammar\/a2-1\.md$/);
-  assert.deepEqual(badges(), ['Entwurf'], 'only the other shelf carries a mark');
-  assert.equal(items.has('lehre:grammar-book'), false, 'a shelf that opened by itself is not «his last»');
-
-  // the draft, read from its own folder; from now on it is the shelf that opens
-  await go('#/grammatik/a1-1.md');
-  assert.match(requests.at(-1).url, /contents\/grammar-draft\/a1-1\.md$/);
-  assert.deepEqual(badges(), ['Entwurf', 'Entwurf · nicht geprüft'], 'short on the shelf, whole over the topics');
-  assert.match(textOf(main), /sein — бути/);
-  assert.equal(items.get('lehre:grammar-book'), 'a1-1.md');
-  await go('#/grammatik');
-  assert.deepEqual(chosen(), ['A1.1Entwurf']);
-
-  await go('#/grammatik/a1-1.md/1');
-  assert.deepEqual(badges(), ['Entwurf · nicht geprüft'], 'on a topic\'s page');
-
-  await go('#/grammatik/a2-1.md');
-  assert.equal(items.get('lehre:grammar-book'), 'a2-1.md');
-  assert.deepEqual(badges(), ['Entwurf'], 'only the other shelf carries a mark');
-  await go('#/grammatik/a2-1.md/1');
   assert.deepEqual(badges(), [], 'a checked book has no mark');
 
+  const [strip] = withClass('level__strip');
+
+  assert.equal(strip.scrollLeft, 300, 'the card stands on the book\'s level');
+
+  // a link to a book picks it, for the other screens too; the draft is read from its own folder
+  await go('#/grammatik/a1-1.md');
+  assert.match(requests.at(-1).url, /contents\/grammar-draft\/a1-1\.md$/);
+  assert.deepEqual(shelves(), ['Hier! A1.1 · Entwurf*', 'Hier! A1.2 · noch keine Grammatik', 'Extra · Entwurf']);
+  assert.deepEqual(badges(), ['Entwurf · nicht geprüft'], 'the whole mark over the topics');
+  assert.match(textOf(main), /sein — бути/);
+  assert.equal(strip.scrollLeft, 0);
+  await go('#/grammatik/a1-1.md/1');
+  assert.deepEqual(badges(), ['Entwurf · nicht geprüft'], 'on a topic\'s page');
+  assert.equal(withClass('level').length, 0, 'a topic is read alone');
+  await go('#/quiz');
+  assert.match(shelves()[0], /^Hier! A1\.1 .*\*$/, 'one choice: the Quiz stands on it too');
+  await go('#/grammatik');
+  assert.match(shelves()[0], /^Hier! A1\.1 .*\*$/);
+
+  // the card is turned while the address still names the book of the other level
+  await go('#/grammatik/a1-1.md');
+  labelled('Nächstes Niveau').listeners.click();
+  await settle();
+  assert.deepEqual([globalThis.location.hash, shelves()[0]], ['#/grammatik', 'Hier! A2.1 · Buch · aktuell*']);
+  assert.ok(withClass('books--in').length, 'the level\'s books slide in');
+  assert.match(textOf(main), /plimmen — дієслово/);
+  labelled('Vorheriges Niveau').listeners.click();
+  await settle();
+  assert.match(shelves()[0], /^Hier! A1\.1 .*\*$/, 'the level\'s own book again');
+});
+
+test('grammar: a book with no grammar says so; «Extra» stands beside the books and is none of them', async () => {
+  const before = requests.length;
+
+  button('Hier! A1.2noch keine Grammatik').listeners.click();
+  await settle();
+  assert.match(textOf(main), /Zu Hier! A1\.2 gibt es noch keine Grammatik\./);
+  assert.equal(withClass('topic').length, 0);
+  assert.equal(requests.length, before, 'nothing to ask for');
+
+  button('ExtraEntwurf').listeners.click();
+  await settle();
+  assert.equal(globalThis.location.hash, '#/grammatik/outside-books.md');
+  assert.match(requests.at(-1).url, /contents\/grammar-draft\/outside-books\.md$/);
+  assert.deepEqual(shelves(), ['Hier! A1.1 · Entwurf', 'Hier! A1.2 · noch keine Grammatik', 'Extra · Entwurf*']);
+  assert.match(textOf(main), /Entwurf · nicht geprüft.*zwischunter/);
+
+  // back to the very book that is chosen
+  button('Hier! A1.2noch keine Grammatik').listeners.click();
+  await settle();
+  assert.equal(globalThis.location.hash, '#/grammatik');
+  assert.match(shelves()[1], /\*$/);
+
+  button('Hier! A1.1Entwurf').listeners.click();
+  assert.match(textOf(main), /sein — бути/, 'on the same address the page is drawn at once');
+  await go('#/grammatik/a2-1.md');
+  await go('#/woerter');
+});
+
+test('grammar: with no book in the course the shelves stand alone, the highest level open', async () => {
+  files.set('vocabulary.json', '[]');
+  files.set('lektion.json', '{"v":1,"words":{}}');
+  files.set('books/a1-1.json', null);
+  files.set('books/a2-1.json', null);
+  await import('../js/app.js?visit=no-course');
+  await settle();
+  await go('#/grammatik');
+  assert.deepEqual(shelves(), ['A1.1 · Entwurf', 'A2.1 · Nicht aus den Büchern*', 'Extra · Entwurf']);
+  assert.equal(withClass('level').length, 0);
+  assert.match(textOf(main), /plimmen — дієслово/);
+  files.clear();
+  await import('../js/app.js?visit=course-again');
+  await settle();
+  assert.deepEqual(shelves()[0], 'Hier! A2.1 · Buch · aktuell*');
   await go('#/woerter');
 });
 
@@ -129,7 +185,7 @@ test('grammar: a draft checked meanwhile: the checked book is read, never the dr
   await settle();
   Date.now = now;
   assert.match(textOf(main), /Neues Thema/);
-  assert.doesNotMatch(textOf(main), /Entwurf|sein — бути/);
+  assert.doesNotMatch(textOf(main), /Entwurf · nicht geprüft|sein — бути/);
 
   // the next visit, over a copy kept from before the move: the draft is gone, the book is there
   files.clear();

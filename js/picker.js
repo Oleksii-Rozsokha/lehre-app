@@ -1,5 +1,5 @@
 // The yellow level card (a slider: the card stands, the levels move inside it) and the row of the
-// level's books. The Wörterbuch and the Quiz show the same two, over one choice (lib/choice.js).
+// level's books. The Wörterbuch, the Quiz and the Grammatik show the same two, over one choice (lib/choice.js).
 
 import { h } from './ui.js';
 
@@ -145,9 +145,10 @@ export const levelCard = ({ levels, onPick }) => {
 /**
  * The books of the level, and whatever stands beside them (`more`: { title, sub, isOn, onPick }).
  * @param {{ shelf: { books: object[] }, book: object | null, current: object | null, isFresh: boolean,
- *   onPick: (book: object) => void, more?: object[] }} options isFresh: the level has just changed, the row slides in
+ *   onPick: (book: object) => void, more?: object[], noteOf?: (book: object) => string | null }} options isFresh: the level
+ *   has just changed, the row slides in · noteOf: what stands under a book's name in place of «Buch»
  */
-export const bookRow = ({ shelf, book, current, isFresh, onPick, more = [] }) => {
+export const bookRow = ({ shelf, book, current, isFresh, onPick, more = [], noteOf = () => null }) => {
   const card = (title, sub, isOn, onclick) =>
     h(
       'button',
@@ -160,7 +161,7 @@ export const bookRow = ({ shelf, book, current, isFresh, onPick, more = [] }) =>
     'div',
     { class: `books drag-x${isFresh ? ' books--in' : ''}`, role: 'group', 'aria-label': 'Bücher des Niveaus' },
     shelf.books.map(one =>
-      card(one.title, one.id === current?.id ? 'Buch · aktuell' : 'Buch', one.id === book?.id, () => onPick(one)),
+      card(one.title, noteOf(one) ?? (one.id === current?.id ? 'Buch · aktuell' : 'Buch'), one.id === book?.id, () => onPick(one)),
     ),
     more.map(one => card(one.title, one.sub, one.isOn, one.onPick)),
   );
