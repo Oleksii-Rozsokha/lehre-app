@@ -60,8 +60,15 @@ const MARK_WORDS = {
   '': 'ohne Note',
 };
 
-export const markPill = word =>
-  word.isNew
+/** @param {object} word @param {boolean} [waits] an answer of his is there that the PC has to count first */
+export const markPill = (word, waits = false) =>
+  waits
+    ? h(
+        'span',
+        { class: 'mark mark--unmet', role: 'img', 'aria-label': `wartet auf den PC; bis dahin: ${MARK_WORDS[word.mark]}` },
+        'wartet',
+      )
+    : word.isNew && !word.mark
     ? h('span', { class: 'mark mark--unmet', role: 'img', 'aria-label': 'neu, noch nicht in deiner Datenbank' }, 'neu')
     : h(
         'span',
@@ -174,12 +181,13 @@ export const speakButton = (speech, word) => {
 };
 
 /** A file of the base that is there and cannot be used; its whole reason stands folded under it. */
-export const problemTile = (title, text, reason) =>
+export const problemTile = (title, text, reason, { onRetry } = {}) =>
   h(
     'section',
     { class: 'tile tile--bad', role: 'alert' },
     h('h2', { class: 'tile__title' }, title),
     h('p', {}, text),
+    onRetry ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: onRetry }, 'Noch einmal')) : null,
     h('details', {}, h('summary', {}, 'Einzelheiten'), h('pre', { class: 'detail' }, reason)),
   );
 

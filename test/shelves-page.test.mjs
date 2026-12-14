@@ -236,14 +236,18 @@ test('the PC has taken the answers in: a book word still counts as asked, his ow
 
     await visit(number);
 
-    return requests.slice(before).map(one => one.name).filter(name => name.startsWith('taken'));
+    // the day's words are read when the door is drawn, with or without a kept copy
+    return requests.slice(before).map(one => one.name).filter(name => !name.startsWith('days/'));
   };
-  const day = [...files.keys()].find(name => name.startsWith('taken/')).split('/')[1];
 
-  assert.deepEqual(await reads('taken-1'), ['taken', `taken/${day}`], 'this browser knows what it sent');
-  assert.deepEqual(await reads('taken-2'), ['taken'], 'and then one request a visit');
+  assert.deepEqual(await reads('taken-1'), ['the listing'], 'this browser knows what it sent, wherever it lies now');
   items.delete('lehre:base');
-  assert.equal((await reads('taken-3')).length, 2 + 3, 'another device reads the three files once');
+
+  const anew = await reads('taken-2');
+
+  assert.equal(anew.filter(name => name.startsWith('taken/')).length, 3, 'another device reads the three files once');
+  assert.equal(anew.filter(name => name === 'the listing').length, 1);
+  assert.deepEqual(await reads('taken-3'), ['the listing']);
 
   await go('#/quiz/lektion/a1-1/2');
   button('Quiz starten').listeners.click();
@@ -296,23 +300,18 @@ test('a book\'s list that cannot be read is said on both screens; his own words 
   files.delete('books/a1-1.json');
 });
 
-test('a browser that still holds what the page before this one kept: its copy shows, its batch goes on', async () => {
-  const { v, base } = JSON.parse(items.get('lehre:base'));
-  const old = { ...base };
+test('a browser that still holds what the page before this one kept: its copy is let go, its batch goes on', async () => {
+  const rows = JSON.parse(JSON.parse(items.get('lehre:base')).files['vocabulary.json'].text);
 
-  // the page of before knew no books, no choice, no taken answers, and no plan of a batch
-  ['books', 'booksProblem', 'taken'].forEach(name => delete old[name]);
-  items.set('lehre:base', JSON.stringify({ v, base: old }));
+  // the page of before kept the base in another form, and knew no choice and no plan of a batch
+  items.set('lehre:base', JSON.stringify({ v: 2, base: { words: rows, lektion: { words: {} }, answered: {} } }));
   items.delete('lehre:choice');
   github.network = 'offline';
   await visit('old-1');
   await go('#/quiz');
-  assert.match(text(), /Du siehst den Stand vom letzten Besuch\./);
-  assert.match(text(), /Hier! A2\.1 · deine Wörter der Lektion/);
-  await go('#/woerter');
-  assert.ok(words().length > 0);
+  assert.match(text(), /Keine Verbindung zu GitHub\./);
 
-  const [first, second] = questionsOf(base.words);
+  const [first, second] = questionsOf(rows);
   const { plan, asked, again, ...run } = startRun({ items: [first, second], to: 'someone/lehre-base' });
 
   items.set('lehre:quiz', JSON.stringify(run));

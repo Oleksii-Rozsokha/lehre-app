@@ -2,7 +2,7 @@
 // views/; the rules they show are in lib/.
 
 import { createAnswers, memoryStorage, sendWaiting } from '../lib/answers.js';
-import { dropCache, folderSource, githubSource, loadBase, readCache, saveCache } from '../lib/base.js';
+import { dropCache, folderSource, githubSource, loadBase, readCache, saveCache, withFile } from '../lib/base.js';
 import { createChoice } from '../lib/choice.js';
 import { courseOf, currentBook } from '../lib/course.js';
 import { createClient } from '../lib/github.js';
@@ -12,7 +12,7 @@ import { createSpeech } from '../lib/speech.js';
 import { listenForDrags } from './drag.js';
 import { levelCard } from './picker.js';
 import { forgetKey, readSettings, writeSettings } from './settings.js';
-import { errorTile, h, keepChosenInView, placeNodes } from './ui.js';
+import { errorTile, h, keepChosenInView, placeNodes, problemTile } from './ui.js';
 import { grammarView } from './views/grammar.js';
 import { progressView } from './views/progress.js';
 import { freshQuizView, quizView } from './views/quiz.js';
@@ -20,10 +20,10 @@ import { settingsView } from './views/settings.js';
 import { freshWordsView, wordsView } from './views/words.js';
 
 const MENU = [
-  { id: 'woerter', sign: 'Aa', label: 'Wörterbuch', view: wordsView },
-  { id: 'quiz', sign: '?', label: 'Quiz', view: quizView },
+  { id: 'woerter', sign: 'Aa', label: 'Wörterbuch', view: wordsView, needsMarks: true },
+  { id: 'quiz', sign: '?', label: 'Quiz', view: quizView, needsMarks: true },
   { id: 'grammatik', sign: '§', label: 'Grammatik', view: grammarView },
-  { id: 'fortschritt', sign: '%', label: 'Fortschritt', view: progressView },
+  { id: 'fortschritt', sign: '%', label: 'Fortschritt', view: progressView, needsMarks: true },
   { id: 'einstellungen', sign: '···', label: 'Einstellungen', view: settingsView },
 ];
 
@@ -58,12 +58,14 @@ const freshMemo = () => ({
   exampleAnswers: createAnswers(memoryStorage()),
   /** and so is what he picks in it: its books are not his */
   exampleChoice: createChoice(memoryStorage()),
-  /** { base, sight, levels, card, current }: the books of the base on the screen, and their level card */
+  /** { base, levels, card, current }: the books of the base on the screen, and their level card */
   shelf: null,
   /** the level has just changed: its books slide in once */
   isLevelFresh: false,
-  /** the files sent in this visit, { path: keys }: a load that began before may not know them */
+  /** the files sent in this visit, { path: { text, sha } }: a load that began before may not know them */
   sent: new Map(),
+  /** { base, own, day, marks, marked }: the marks as last counted, and the base with them */
+  counted: null,
 });
 
 /** his answers, kept in this browser until GitHub has them */
@@ -168,12 +170,12 @@ const send = async () => {
     source,
     answers,
     to,
-    onSent: ({ path, keys }) => {
-      memo.sent.set(path, keys);
+    onSent: ({ path, text, sha }) => {
+      memo.sent.set(path, { text, sha });
 
       // another connection may have come meanwhile: its copy of the base is not this one's
       if (memo === app.memo && app.base) {
-        app.base.answered = { ...app.base.answered, [path]: keys };
+        app.base = withFile(app.base, path, { text, sha });
         saveCache(storage, app.base);
       }
     },
@@ -315,23 +317,48 @@ const renderRail = current => {
   );
 };
 
-/** The base with the marks as they stand now (lib/mark-source.js): what every screen gets. */
-const markedBase = (base, marks) => {
-  const marked = list => list.map(entry => ({ ...entry, mark: marks.of(entry) }));
+/**
+ * The marks as they stand now (lib/mark-source.js) and the base with them, what every screen gets:
+ * counted anew only when the base, his own answers or the day have changed.
+ */
+const countedNow = kept => {
+  const { base, memo } = app;
+  const own = [...[...memo.sent].map(([path, { text }]) => ({ path, text })), ...kept.waiting(target())];
+  const paths = own.map(({ path }) => path).join();
+  const day = localDay(new Date());
 
-  return { ...base, words: marked(base.words), instructions: marked(base.instructions) };
+  if (memo.counted?.base !== base || memo.counted.paths !== paths || memo.counted.day !== day) {
+    const marks = markSource({ base, own, day });
+    const marked = list => list.map(entry => ({ ...entry, mark: marks.of(entry) }));
+
+    memo.counted = {
+      base,
+      paths,
+      day,
+      marks,
+      marked: {
+        ...base,
+        words: marked(base.words),
+        instructions: marked(base.instructions),
+        grading: marks.grading,
+        gradingProblem: marks.gradingProblem,
+        markOf: marks.of,
+      },
+    };
+  }
+
+  return memo.counted;
 };
 
 /**
  * The books of the base on the screen, put together once for each state of the marks; the level card
  * lives as long as the levels are the same.
  */
-const shelfOf = (base, marked, kept) => {
+const shelfOf = (base, kept) => {
   const { memo } = app;
-  const sight = marked.words.map(word => word.mark).join();
 
-  if (memo.shelf?.base !== base || memo.shelf.sight !== sight) {
-    const levels = courseOf(marked);
+  if (memo.shelf?.base !== base) {
+    const levels = courseOf(base);
     const sightOf = list => JSON.stringify(list.map(one => [one.level, one.books.length]));
     const isSame = Boolean(memo.shelf) && sightOf(memo.shelf.levels) === sightOf(levels);
     const card = isSame
@@ -347,7 +374,7 @@ const shelfOf = (base, marked, kept) => {
           },
         });
 
-    memo.shelf = { base, sight, levels, card, current: currentBook(levels) };
+    memo.shelf = { base, levels, card, current: currentBook(levels) };
   }
 
   return memo.shelf;
@@ -391,13 +418,7 @@ function render() {
   const item = MENU.find(one => one.id === route[0]);
   const kept = app.settings.demo ? app.memo.exampleAnswers : answers;
   const picked = app.settings.demo ? app.memo.exampleChoice : choice;
-  const marks = markSource({
-    answered: { ...app.base?.answered, ...Object.fromEntries(app.memo.sent) },
-    taken: app.base?.taken?.files,
-    waiting: kept.waiting(target()),
-    day: localDay(new Date()),
-  });
-  const base = app.base && markedBase(app.base, marks);
+  const { marks, marked: base } = app.base ? countedNow(kept) : { marks: null, marked: null };
   const context = {
     app,
     actions,
@@ -410,7 +431,7 @@ function render() {
     answers: kept,
     choice: picked,
     speech,
-    shelf: base && shelfOf(app.base, base, picked),
+    shelf: base && shelfOf(base, picked),
     to: target(),
   };
   let nodes;
@@ -433,7 +454,17 @@ function render() {
       app.stale && app.status === 'error'
         ? [h('p', { class: 'banner' }, 'Du siehst den Stand vom letzten Besuch.'), errorTile(app.error, { onRetry: load })]
         : null,
-      item.view(context),
+      marks.problem && item.needsMarks
+        ? [
+            h('h1', { class: 'title' }, item.label),
+            problemTile(
+              'Die Noten sind nicht lesbar',
+              'Solange eine Datei fehlt oder nicht lesbar ist, zeigt die Seite keine Wörter: ihre Noten wären falsch. Deine Antworten sind nicht verloren.',
+              marks.problem,
+              { onRetry: load },
+            ),
+          ]
+        : item.view(context),
     ];
   }
 

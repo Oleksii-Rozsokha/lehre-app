@@ -189,27 +189,35 @@ Das ist kein Krapfel.
 Це не крапфель.
 `;
 
+/** the marks stand in a book of their own, of a day long over: an answer given in the example moves them at once */
+const START = '2001-01-01';
+const marked = [...vocabulary, ...instructions].filter(({ mark }) => mark).map(({ key, mark }) => [key, mark]);
+const unmarked = list => list.map(({ mark, ...row }) => row);
+const written = [];
 const write = (name, value) => {
   const file = path.join(demo, name);
+
+  written.push(name);
 
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, typeof value === 'string' ? value : `${JSON.stringify(value, null, 1)}\n`);
 };
 
-write('vocabulary.json', vocabulary);
-write('instructions.json', instructions);
+fs.rmSync(demo, { recursive: true, force: true });
+write('vocabulary.json', unmarked(vocabulary));
+write('instructions.json', unmarked(instructions));
+// «glimmerig» has a mark and no entry of his: a book word answered here keeps its mark beside his words
+write(`marks/${START}.json`, Object.fromEntries([...marked, ['glimmerig', '✓']]));
 write('lektion.json', lektion);
-write('books/index.json', books.map(([name]) => name));
 books.forEach(([name, list]) => write(`books/${name}`, list));
-write('grading.json', { v: 1, case: 'slip', article: 'slip', umlaut: 'right', near: 'slip', other: 'mistake', slip: 'hold' });
-write('days/index.json', Object.keys(days));
+write(`grading/${START}.json`, { v: 1, case: 'slip', article: 'slip', umlaut: 'right', near: 'slip', other: 'mistake', slip: 'hold' });
 
 for (const [name, keys] of Object.entries(days)) {
   write(`days/${name}`, keys);
 }
 
-write('grammar/index.json', ['a2-1.md']);
-write('grammar-draft/index.json', ['a1-1.md']);
 write('grammar-draft/a1-1.md', draft);
 write('grammar/a2-1.md', grammar);
+// a folder cannot be listed over the web: its index names its files
+write('index.json', [...written].sort());
 console.log(`demo: ${vocabulary.length} words, ${instructions.length} instructions, ${Object.keys(days).length} days`);

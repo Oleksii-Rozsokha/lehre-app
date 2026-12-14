@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { folderSource, loadBase } from '../lib/base.js';
+import { loadBase } from '../lib/base.js';
 import { createChoice } from '../lib/choice.js';
 import { bookIdOf, courseOf, currentBook, parseBook, wordsOfBook } from '../lib/course.js';
 import { markSource } from '../lib/mark-source.js';
@@ -84,28 +84,23 @@ test('a book\'s list the page cannot trust is refused with the place named', () 
 });
 
 test('the base: every book\'s list is read; a broken one is said and costs nothing else', async () => {
-  const files = {
-    'vocabulary.json': WORDS,
-    'books/index.json': ['a1-1.json', 'a2-1.json', 'notes.json'],
-    'books/a1-1.json': BOOK,
-    'books/a2-1.json': [{ n: 1 }],
-  };
-  const load = over =>
-    loadBase(
-      folderSource('x', async url => {
-        const body = { ...files, ...over }[url.slice(2)];
+  const files = { 'vocabulary.json': WORDS, 'books/a1-1.json': BOOK, 'books/a2-1.json': [{ n: 1 }], 'books/notes.json': 'x' };
+  const load = over => {
+    const all = Object.fromEntries(Object.entries({ ...files, ...over }).filter(([, body]) => body !== undefined));
 
-        return { ok: body !== undefined, status: body === undefined ? 404 : 200, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) };
-      }),
-    );
+    return loadBase({
+      tree: async () => Object.keys(all).map(path => ({ path, sha: null })),
+      readListed: async ({ path }) => (typeof all[path] === 'string' ? all[path] : JSON.stringify(all[path])),
+    });
+  };
   const base = await load({});
 
   assert.deepEqual(base.books.map(book => book.id), ['a1-1']);
   assert.match(base.booksProblem, /^books\/a2-1\.json: a Lektion without n/);
   assert.equal(base.words.length, 5);
-  assert.match((await load({ 'books/a2-1.json': 'not json' })).booksProblem, /^books\/a2-1\.json: /);
+  assert.match((await load({ 'books/a2-1.json': 'not json' })).booksProblem, /^books\/a2-1\.json is not JSON/);
 
-  const none = await load({ 'books/index.json': undefined });
+  const none = await load({ 'books/a1-1.json': undefined, 'books/a2-1.json': undefined });
 
   assert.deepEqual([none.books, none.booksProblem], [[], null], 'no books in the base is no trouble');
 });
@@ -207,18 +202,65 @@ test('the four orders: equals stay as they came; the list itself is not touched'
 
 // --- the marks ----------------------------------------------------------------------------
 
-test('a mark comes from the entry; the answered words are known, those of today apart', () => {
-  const marks = markSource({
-    answered: { 'answers/2031-04-01/x.jsonl': ['a', 'b'], 'answers/2031-04-02/y.jsonl': ['c'] },
-    waiting: [{ path: 'answers/2031-04-02/z.jsonl', keys: ['d'] }],
-    taken: { 'taken/2031-03-30/v.jsonl': ['e', 'a'], 'taken/2031-04-02/w.jsonl': ['f'] },
-    day: '2031-04-02',
-  });
+const DAY = '2031-04-02';
+const SWITCHES = JSON.stringify({ v: 1, case: 'slip', article: 'slip', umlaut: 'right', near: 'slip', other: 'mistake', slip: 'hold' });
+const kept = files => Object.fromEntries(Object.entries(files).map(([path, text]) => [path, { sha: 's', text }]));
+const ID = '1b4e28ba-2fa1-4d1b-883f-0016d3cca4';
+/** an answer as the page writes it */
+const line = (key, { t = '09:00:00', cls = 'match', id = key.length } = {}) =>
+  `${JSON.stringify({ v: 4, id: `${ID}${String(id).padStart(2, '0')}`, t, lesson: 'vocabulary', ex: 'quiz-database', type: 'quiz', ev: 'quiz', batch: 1, key, q: 'щось', typed: 'x', want: [key], cls, sit: `${ID}00` })}\n`;
 
-  assert.equal(marks.of({ mark: '✓✓' }), '✓✓');
-  assert.equal(marks.isLive, false);
+test('the older form: the mark stands in the row; the answers only say which words had one', () => {
+  const files = kept({
+    'grading.json': SWITCHES,
+    'answers/2031-04-01/x.jsonl': `${line('a')}${line('b')}torn`,
+    'answers/2031-04-02/y.jsonl': line('c'),
+    'taken/2031-03-30/v.jsonl': `${line('e')}${line('a')}`,
+    'taken/2031-04-02/w.jsonl': line('f'),
+  });
+  const marks = markSource({ base: { files, isCounted: false }, own: [{ path: 'answers/2031-04-02/z.jsonl', text: line('d') }], day: DAY });
+
+  assert.equal(marks.of({ key: 'x', mark: '✓✓' }), '✓✓');
+  assert.deepEqual([marks.isLive, marks.problem, marks.waiting.size], [false, null, 0]);
   assert.deepEqual([...marks.unmarked], ['a', 'b', 'c', 'd'], 'what the PC has taken in has its mark');
-  assert.deepEqual([...marks.asked], ['a', 'b', 'c', 'd', 'e', 'f']);
-  assert.deepEqual([...marks.today], ['c', 'd', 'f']);
-  assert.equal(markSource({ day: '2031-04-02' }).unmarked.size, 0);
+  assert.deepEqual([...marks.asked].sort(), ['a', 'b', 'c', 'd', 'e', 'f']);
+  assert.deepEqual([...marks.today].sort(), ['c', 'd', 'f']);
+  assert.equal(marks.grading.article, 'slip');
+  assert.match(markSource({ base: { files: {}, isCounted: false }, day: DAY }).gradingProblem, /^grading\.json: /);
+});
+
+test('the counted form: the book, the days after it, and this browser\'s own answers at once', () => {
+  const files = {
+    'marks/2031-03-31.json': JSON.stringify({ a: '✓✓', b: '✓' }),
+    'grading/2031-03-31.json': SWITCHES,
+    'grading/2031-04-02.json': SWITCHES.replace('"article":"slip"', '"article":"mistake"'),
+    'grading/2031-04-03.json': 'the switches of tomorrow are none of today\'s business'.replace(/.*/, SWITCHES),
+    'answers/2031-04-01/x.jsonl': line('a'),
+    'answers/2031-03-30/late.jsonl': line('b'),
+  };
+  const of = (own, over = {}) => markSource({ base: { files: kept({ ...files, ...over }), isCounted: true }, own, day: DAY });
+  const marks = of([{ path: 'answers/2031-04-02/z.jsonl', text: `${line('c')}${line('a', { t: '10:00:00', cls: 'dontknow', id: 9 })}` }]);
+
+  assert.deepEqual(['a', 'b', 'c', 'd'].map(key => marks.of({ key, mark: 'the row has no say' })), ['✗', '✓', '✓', '']);
+  assert.equal(marks.isLive, true);
+  assert.deepEqual([...marks.waiting], ['b'], 'an answer of a day that is closed: the PC counts it');
+  assert.deepEqual([...marks.today].sort(), ['a', 'c']);
+  assert.deepEqual([...marks.unmarked].sort(), ['a', 'b', 'c']);
+  assert.equal(marks.grading.article, 'mistake', 'the newest switches that are not after today');
+  assert.equal(of([]).of({ key: 'a' }), '✓✓✓', 'the answers of yesterday');
+});
+
+test('the counted form: no book, a file that was not read, no switches: the reason with the file\'s name, no mark', () => {
+  const files = kept({ 'marks/2031-03-31.json': '{"a":"✓✓"}', 'grading/2031-03-31.json': SWITCHES });
+  const of = over => markSource({ base: { files: { ...files, ...over }, isCounted: true }, day: DAY });
+
+  assert.equal(of({}).problem, null);
+  assert.equal(of({ 'answers/2031-04-01/x.jsonl': { sha: null, text: null } }).problem, 'answers/2031-04-01/x.jsonl: not read');
+  assert.match(of({ 'marks/2031-03-31.json': { sha: 's', text: '{' } }).problem, /^marks\/2031-03-31\.json /);
+  assert.match(markSource({ base: { files: {}, isCounted: true }, day: DAY }).problem, /no book of marks/);
+
+  const none = markSource({ base: { files: kept({ 'marks/2031-03-31.json': '{}' }), isCounted: true }, own: [{ path: 'answers/2031-04-02/z.jsonl', text: line('c') }], day: DAY });
+
+  assert.match(none.problem, /no grading\/ for 2031-04-02/);
+  assert.match(none.gradingProblem, /^grading\/: /);
 });

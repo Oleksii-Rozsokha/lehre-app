@@ -350,24 +350,32 @@ test('github: no answer in time is a timeout', async () => {
   assert.equal(await kindOf(client.readText('a')), 'timeout');
 });
 
-test('github: a folder is listed; a folder that is not there yet is empty', async () => {
-  const { client } = clientWith(
-    reply(200, [
-      { name: '2031-03-09.json', type: 'file', sha: 's1', size: 9, url: 'u' },
-      { name: 'old', type: 'dir', sha: 's2', size: 0 },
-    ]),
+test('github: one listing names every file with its sha; a file it names is read by that sha', async () => {
+  const { client, calls } = clientWith(
+    reply(200, {
+      truncated: false,
+      tree: [
+        { path: 'days', type: 'tree', sha: 's0' },
+        { path: 'days/2031-03-09.json', type: 'blob', sha: 's1', size: 9 },
+        { path: 'vocabulary.json', type: 'blob', sha: 's2' },
+      ],
+    }),
+    reply(200, { encoding: 'base64', content: toBase64('плім äöü'), sha: 's2' }),
+    reply(200, { truncated: true, tree: [] }),
+    reply(200, { encoding: 'utf-8', content: 'x' }),
     reply(404, { message: 'Not Found' }),
-    fileReply('x'),
     reply(401, { message: 'Bad credentials' }),
   );
 
-  assert.deepEqual(await client.list('days'), [
-    { name: '2031-03-09.json', type: 'file', sha: 's1', size: 9 },
-    { name: 'old', type: 'dir', sha: 's2', size: 0 },
-  ]);
-  assert.deepEqual(await client.list('answers'), []);
-  assert.equal(await kindOf(client.list('vocabulary.json')), 'unreadable');
-  assert.equal(await kindOf(client.list('days')), 'unauthorized');
+  assert.deepEqual(await client.tree(), [{ path: 'days/2031-03-09.json', sha: 's1' }, { path: 'vocabulary.json', sha: 's2' }]);
+  assert.equal(await client.readListed({ path: 'vocabulary.json', sha: 's2' }), 'плім äöü');
+  assert.deepEqual(calls.map(one => one.url.replace('https://api.github.com/repos/someone/base/', '')), ['git/trees/HEAD?recursive=1', 'git/blobs/s2']);
+
+  // a listing cut off names only a part: that is no list
+  assert.equal(await kindOf(client.tree()), 'unreadable');
+  assert.equal(await kindOf(client.readListed({ path: 'a', sha: 's' })), 'unreadable');
+  await assert.rejects(client.readListed({ path: 'chat/x.jsonl', sha: 's' }), /GET chat\/x\.jsonl: HTTP 404/, 'the error names the file, not its sha');
+  assert.equal(await kindOf(client.tree()), 'unauthorized');
 });
 
 test('github: a create sends no sha, so a file that is there is never overwritten', async () => {
@@ -407,20 +415,43 @@ import {
   loadGrammar,
   readCache,
   saveCache,
+  withFile,
 } from '../lib/base.js';
 
 const DEMO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'demo');
 
 /** fetch over the demo folder on disk: what a static server would answer */
-const diskFetch = (hide = []) => async url => {
+const diskFetch = () => async url => {
   const file = path.join(DEMO, url.replace(/^demo\//, ''));
 
-  if (hide.some(name => url.endsWith(name)) || !fs.existsSync(file)) {
-    return { ok: false, status: 404, text: async () => 'not here' };
-  }
-
-  return { ok: true, status: 200, text: async () => fs.readFileSync(file, 'utf8') };
+  return fs.existsSync(file)
+    ? { ok: true, status: 200, text: async () => fs.readFileSync(file, 'utf8') }
+    : { ok: false, status: 404, text: async () => 'not here' };
 };
+
+/** A source over { path: text or value }; `read` = the paths whose text was asked for. */
+const sourceOf = (files, read = []) => {
+  const textOf = path => (typeof files[path] === 'string' ? files[path] : JSON.stringify(files[path]));
+  const get = async path => {
+    read.push(path);
+
+    if (files[path] instanceof Error) {
+      throw files[path];
+    }
+
+    return textOf(path);
+  };
+
+  return {
+    tree: async () => Object.keys(files).map(path => ({ path, sha: files[path] instanceof Error ? `lost ${path}` : `sha of ${textOf(path)}` })),
+    readListed: ({ path }) => get(path),
+    text: get,
+    json: async path => JSON.parse(await get(path)),
+  };
+};
+const ROWS = [{ key: 'a', de: 'a', uk: 'б', note: '', mark: '', group: 'noun', section: '' }];
+const COUNTED = ROWS.map(({ mark, ...row }) => row);
+const SWITCHES = { v: 1, case: 'slip', article: 'slip', umlaut: 'right', near: 'slip', other: 'mistake', slip: 'hold' };
 
 test('base: the example base loads whole through a folder source', async () => {
   const source = folderSource('demo', diskFetch());
@@ -451,55 +482,144 @@ test('base: the example base loads whole through a folder source', async () => {
 });
 
 test('base: only vocabulary.json must be there', async () => {
-  const bare = await loadBase(
-    folderSource('demo', diskFetch(['instructions.json', 'lektion.json', 'days/index.json', 'grammar/index.json', 'grammar-draft/index.json'])),
-  );
+  const bare = await loadBase(sourceOf({ 'vocabulary.json': ROWS }));
 
-  assert.equal(bare.words.length, 22);
+  assert.equal(bare.words.length, 1);
   assert.deepEqual(bare.instructions, []);
   assert.deepEqual(bare.lektion, { v: 1, words: {} });
-  assert.deepEqual(bare.days, []);
-  assert.deepEqual(bare.grammar, []);
-  assert.deepEqual(bare.grammarDraft, []);
-  assert.equal(await kindOf(loadBase(folderSource('demo', diskFetch(['vocabulary.json'])))), 'missing');
+  assert.deepEqual([bare.days, bare.grammar, bare.grammarDraft, bare.books], [[], [], [], []]);
+  assert.equal(await kindOf(loadBase(sourceOf({ 'lektion.json': {} }))), 'missing');
 
-  // «not there yet» is the only failure a file may have: a refused key is never read as «no file»
-  const refusing = folderSource('demo', async url =>
-    url.endsWith('instructions.json') ? { ok: false, status: 401, text: async () => '' } : diskFetch()(url),
-  );
+  // «not there yet» = the listing does not name it; a file it names and nobody can read is a failure
+  const refused = new GitHubError('refused', 'instructions.json: HTTP 400');
 
-  assert.equal(await kindOf(loadBase(refusing)), 'refused');
+  assert.equal(await kindOf(loadBase(sourceOf({ 'vocabulary.json': ROWS, 'instructions.json': refused }))), 'refused');
 });
 
 test('base: a broken file is unreadable, with its name; other names in a folder are ignored', async () => {
-  const source = files => ({
-    json: async name => files[name] ?? Promise.reject(new GitHubError('missing', name)),
-    text: async name => files[name],
-    names: async folder => files[`${folder}/`] ?? [],
-    folders: async () => [],
-  });
-  const good = [{ key: 'a', de: 'a', uk: 'б', note: '', mark: '', group: 'noun', section: '' }];
-
-  await assert.rejects(loadBase(source({ 'vocabulary.json': [{ key: 'a' }] })), error => {
+  await assert.rejects(loadBase(sourceOf({ 'vocabulary.json': [{ key: 'a' }, ...ROWS] })), error => {
     assert.equal(error.kind, 'unreadable');
     assert.match(error.message, /vocabulary\.json, row 1/);
 
     return true;
   });
-  assert.equal(await kindOf(loadBase(source({ 'vocabulary.json': good, 'lektion.json': [] }))), 'unreadable');
-  assert.equal(await kindOf(loadDay(source({ 'days/x.json': { a: 1 } }), 'x.json')), 'unreadable');
+  await assert.rejects(loadBase(sourceOf({ 'vocabulary.json': 'not json' })), /^GitHubError: vocabulary\.json is not JSON/);
+  assert.equal(await kindOf(loadBase(sourceOf({ 'vocabulary.json': ROWS, 'lektion.json': [] }))), 'unreadable');
+  assert.equal(await kindOf(loadDay(sourceOf({ 'days/x.json': { a: 1 } }), 'x.json')), 'unreadable');
 
+  const read = [];
   const base = await loadBase(
-    source({ 'vocabulary.json': good, 'days/': ['2031-03-09.json', 'index.json', 'notes.txt'], 'grammar/': ['b.md', 'a.md', 'x.json'] }),
+    sourceOf(
+      Object.fromEntries(
+        ['days/2031-03-09.json', 'days/notes.txt', 'grammar/b.md', 'grammar/a.md', 'grammar/x.json', 'grammar-draft/z.md', 'grammar-draft/a1-1.md', 'README.md', 'books/notes.json']
+          .map(path => [path, 'x'])
+          .concat([['vocabulary.json', ROWS]]),
+      ),
+      read,
+    ),
   );
 
   assert.deepEqual(base.days, ['2031-03-09.json']);
   assert.deepEqual(base.grammar, ['a.md', 'b.md']);
-  assert.deepEqual(base.grammarDraft, []);
+  assert.deepEqual(base.grammarDraft, ['a1-1.md', 'z.md']);
+  assert.deepEqual(read.filter(path => !path.startsWith('books/')), ['vocabulary.json'], 'a day and a grammar are read when he opens them');
+});
 
-  const withDrafts = await loadBase(source({ 'vocabulary.json': good, 'grammar-draft/': ['z.md', 'index.json', 'a1-1.md'] }));
+test('base: a load reads what is new, by its sha; a file moved to another folder is known', async () => {
+  const read = [];
+  const line = key => `{"key":"${key}"}\n`;
+  const files = {
+    'vocabulary.json': ROWS,
+    'lektion.json': { v: 1, words: {} },
+    'answers/2031-03-09/a-b1.jsonl': line('eins'),
+    'taken/2031-03-08/b-b1.jsonl': line('zwei'),
+    'taken/2031-03-08/notes.txt': 'x',
+  };
+  const load = async before => {
+    read.length = 0;
 
-  assert.deepEqual(withDrafts.grammarDraft, ['a1-1.md', 'z.md']);
+    return loadBase(sourceOf(files, read), before);
+  };
+  const first = await load(null);
+
+  assert.deepEqual([...read].sort(), ['answers/2031-03-09/a-b1.jsonl', 'lektion.json', 'taken/2031-03-08/b-b1.jsonl', 'vocabulary.json']);
+  assert.equal(first.files['taken/2031-03-08/b-b1.jsonl'].text, line('zwei'));
+  await load(first);
+  assert.deepEqual(read, [], 'nothing has changed: the listing alone');
+
+  files['taken/2031-03-09/a-b1.jsonl'] = files['answers/2031-03-09/a-b1.jsonl'];
+  delete files['answers/2031-03-09/a-b1.jsonl'];
+  files['lektion.json'] = { v: 1, words: { a: ['A1.1 L1'] } };
+
+  const second = await load(first);
+
+  assert.deepEqual(read, ['lektion.json']);
+  assert.deepEqual(second.lektion.words.a, ['A1.1 L1']);
+  assert.equal('answers/2031-03-09/a-b1.jsonl' in second.files, false, 'what is gone is forgotten');
+  assert.ok('taken/2031-03-09/a-b1.jsonl' in second.files);
+
+  // a file this page has written: known by the sha GitHub gave it
+  const mine = withFile(second, 'answers/2031-03-10/c-b1.jsonl', { text: line('drei'), sha: `sha of ${line('drei')}` });
+
+  files['answers/2031-03-10/c-b1.jsonl'] = line('drei');
+  assert.ok('answers/2031-03-10/c-b1.jsonl' in (await load(mine)).files);
+  assert.deepEqual(read, []);
+
+  // a folder that names no sha is read each time
+  const bare = sourceOf(files, read);
+  const noSha = { ...bare, tree: async () => (await bare.tree()).map(({ path }) => ({ path, sha: null })) };
+
+  read.length = 0;
+  await loadBase(noSha, await loadBase(noSha));
+  assert.equal(read.filter(path => path === 'vocabulary.json').length, 2);
+});
+
+test('base: with a book of marks only what comes after it is read; the rows tell the form, not the folder', async () => {
+  const read = [];
+  const files = {
+    'vocabulary.json': COUNTED,
+    'marks/2031-03-01.json': { a: '✓' },
+    'marks/2031-03-08.json': { a: '✓✓' },
+    'grading/2031-03-01.json': SWITCHES,
+    'chat/2031-03-07.jsonl': '',
+    'chat/2031-03-09.jsonl': '',
+    'taken/2031-03-08/b-b1.jsonl': '',
+    'answers/2031-03-09/a-b1.jsonl': '',
+  };
+  const base = await loadBase(sourceOf(files, read));
+
+  assert.equal(base.isCounted, true);
+  assert.deepEqual([...read].sort(), ['answers/2031-03-09/a-b1.jsonl', 'chat/2031-03-09.jsonl', 'grading/2031-03-01.json', 'marks/2031-03-08.json', 'vocabulary.json']);
+  assert.equal((await loadBase(sourceOf({ ...files, 'vocabulary.json': ROWS }))).isCounted, false);
+  assert.equal((await loadBase(sourceOf({ 'vocabulary.json': COUNTED }))).isCounted, true, 'no book: still the counted form, and an error when the marks are asked');
+
+  // neither form: a mark in one file and none in the other
+  const row = { ...ROWS[0], key: 'b', group: 'instr' };
+
+  await assert.rejects(loadBase(sourceOf({ ...files, 'instructions.json': [row] })), /instructions\.json, row 1 \(b\): an unknown mark/);
+  await assert.rejects(loadBase(sourceOf({ ...files, 'vocabulary.json': [...COUNTED, row] })), /vocabulary\.json, row 1: «mark» is missing/);
+});
+
+test('base: a file of the marks that cannot be had is kept as missing; no answer at all stops the load', async () => {
+  const path = 'answers/2031-03-09/a-b1.jsonl';
+  const files = { 'vocabulary.json': COUNTED, 'marks/2031-03-08.json': {}, 'grading/2031-03-08.json': SWITCHES };
+  const load = (kind, before) => loadBase(sourceOf({ ...files, [path]: new GitHubError(kind, `GET ${path}`) }), before);
+
+  for (const kind of ['missing', 'unreadable', 'refused']) {
+    const base = await load(kind);
+
+    assert.deepEqual(base.files[path], { sha: null, text: null }, kind);
+  }
+
+  for (const kind of ['network', 'timeout', 'limit', 'unauthorized', 'forbidden', 'server']) {
+    assert.equal(await kindOf(load(kind)), kind);
+  }
+
+  // and it is asked for again the next time
+  const read = [];
+
+  await loadBase(sourceOf({ ...files, [path]: '' }, read), await load('missing'));
+  assert.deepEqual(read, [path]);
 });
 
 test('books: the shelves in his order, each with its name; a checked book hides its own draft', () => {
@@ -535,29 +655,30 @@ test('books: the shelf he opened last opens again; before any, the book of the h
   assert.equal(defaultShelf([], 'a2-1.md'), null);
 });
 
-test('base: a GitHub source reads through the client and lists files only', async () => {
-  const source = githubSource({
+test('base: a GitHub source reads through the client', async () => {
+  const client = {
+    tree: async () => [{ path: 'a.json', sha: 's' }],
+    readListed: async ({ path, sha }) => `${path} as ${sha}`,
     readJson: async name => ({ value: { name }, sha: 's' }),
     readText: async name => ({ text: `text of ${name}`, sha: 's' }),
-    list: async () => [
-      { name: 'a.md', type: 'file' },
-      { name: 'old', type: 'dir' },
-    ],
-  });
+    create: async () => ({ sha: 'new' }),
+  };
+  const source = githubSource(client);
 
   assert.deepEqual(await source.json('x.json'), { name: 'x.json' });
   assert.equal(await source.text('grammar/a.md'), 'text of grammar/a.md');
-  assert.deepEqual(await source.names('grammar'), ['a.md']);
+  assert.equal(await source.readListed((await source.tree())[0]), 'a.json as s');
+  assert.equal(source.create, client.create);
 });
 
-test('base: the copy kept in the browser comes back; a refused or foreign copy is none', () => {
+test('base: the copy kept in the browser comes back; a refused, broken or older copy is none', async () => {
   const items = new Map();
   const storage = {
     getItem: key => items.get(key) ?? null,
     setItem: (key, value) => items.set(key, value),
     removeItem: key => items.delete(key),
   };
-  const base = { words: [{ key: 'a' }], instructions: [], lektion: { v: 1, words: {} }, days: [], grammar: [] };
+  const base = await loadBase(sourceOf({ 'vocabulary.json': ROWS, 'days/2031-03-09.json': [], 'answers/2031-03-09/a.jsonl': '{"key":"a"}\n' }));
 
   assert.equal(readCache(storage), null);
   assert.equal(saveCache(storage, base), true);
@@ -565,10 +686,10 @@ test('base: the copy kept in the browser comes back; a refused or foreign copy i
   dropCache(storage);
   assert.equal(readCache(storage), null);
 
-  items.set('lehre:base', '{"v":1,"base":{"words":[]}}');
-  assert.equal(readCache(storage), null);
-  items.set('lehre:base', 'not json');
-  assert.equal(readCache(storage), null);
+  for (const other of ['{"v":2,"base":{"words":[]}}', '{"v":3}', '{"v":3,"paths":[],"files":{"vocabulary.json":{"sha":"s","text":"{"}}}', 'not json', 'null']) {
+    items.set('lehre:base', other);
+    assert.equal(readCache(storage), null, other);
+  }
 
   const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {} };
 
