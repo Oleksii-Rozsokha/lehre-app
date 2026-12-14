@@ -50,13 +50,21 @@ const pass = () => {
 const puts = () => requests.filter(one => one.method === 'PUT');
 const kept = key => JSON.parse(items.get(key) ?? 'null');
 
-test('the door: how many words wait; the newest day is read, an older one is not needed', async () => {
+/** the whole database, from its word list to the first question */
+const start = async () => {
+  await go('#/quiz/alle');
+  button('Quiz starten').listeners.click();
+};
+
+test('the door and the list of the whole database; the newest day is read, an older one is not needed', async () => {
   globalThis.location.hash = '#/quiz';
   await visit(1);
   await settle();
 
-  assert.match(text(), /20Wörter ohne Note/);
-  assert.match(text(), /Ein Quiz hat 15 Wörter/);
+  assert.match(text(), /21Wörter · 20 ohne Note/);
+  assert.match(text(), /Arbeit des Tages.*02\.04\.16WörterQuiz öffnen/);
+  await go('#/quiz/alle');
+  assert.match(text(), /Das Quiz fragt alle 21 Wörter deiner Datenbank, 15 auf einmal, zuerst die ohne Note\./);
   assert.deepEqual(requests.map(one => one.name).filter(one => one.startsWith('days/')), ['days/2031-04-02.json']);
   assert.ok(button('Quiz starten'));
   assert.equal(all(main).some(node => node.attributes.role === 'status'), false, 'nothing waits for sending');
@@ -67,7 +75,8 @@ test('a question: the Ukrainian alone; the field has the focus; nothing typed is
 
   assert.match(text(), /Frage 1 von 15/);
   assert.ok(NEWEST.includes(asked()));
-  assert.equal(text().replace(`про ${asked()}`, '').includes('wort'), false, 'the German is not on the screen');
+  assert.doesNotMatch(text().replace(`про ${asked()}`, ''), /wort\d/, 'the German is not on the screen');
+  assert.match(text(), /Schreib es auf Deutsch/);
   assert.equal(globalThis.document.activeElement, field('answer'));
   submit();
   assert.match(text(), /Schreib eine Antwort oder tipp auf „Weiß nicht“\./);
@@ -164,14 +173,18 @@ test('the last answer closes the batch; with no network it waits, and its words 
   assert.ok(button('Zum Ergebnis'));
   submit();
 
-  assert.match(text(), /Quiz 1 ist fertig/);
-  assert.match(text(), /13von 15 genau/);
+  assert.match(text(), /Batch 1 ist fertig/);
+  assert.match(text(), /13 von 15 genau/);
   assert.match(text(), /ganz falsch → wort/);
   assert.match(text(), /15 Antworten noch nicht gesendet\. Sie warten in diesem Browser\./);
   assert.match(text(), /Keine Verbindung zu GitHub\./);
 
   button('Beenden').listeners.click();
-  assert.match(text(), /5Wörter ohne Note/);
+  await settle();
+  assert.match(text(), / · 5 ohne Note/);
+  await go('#/quiz/alle');
+  assert.match(text(), /alle 6 Wörter deiner Datenbank/, 'the 15 answered ones are left out');
+  await go('#/quiz');
   assert.equal(run.items.length, 15);
 });
 
@@ -201,12 +214,12 @@ test('back on the net it goes: one new file of the day, every line as the PC rea
   assert.equal(new Set(lines.map(line => line.sit)).size, 1);
   assert.ok(lines.every(line => validateEvent(line).ok));
   assert.equal(items.has('lehre:answers'), false, 'it has left the browser');
-  assert.match(text(), /5Wörter ohne Note/, 'and its words stay hidden');
+  assert.match(text(), / · 5 ohne Note/, 'and its words stay hidden');
 });
 
 test('the next visit finds the answers on GitHub: the words stay hidden, the file is not read twice', async () => {
   await visit(3);
-  assert.match(text(), /5Wörter ohne Note/);
+  assert.match(text(), / · 5 ohne Note/);
 
   const path = puts().at(-1).name;
 
@@ -216,12 +229,12 @@ test('the next visit finds the answers on GitHub: the words stay hidden, the fil
   items.delete('lehre:base');
   await visit(4);
   assert.equal(requests.filter(one => one.method === 'GET' && one.name === path).length, 1);
-  assert.match(text(), /5Wörter ohne Note/);
+  assert.match(text(), / · 5 ohne Note/);
 
   // the PC has taken the file in and marked the words
   files.delete(path);
   await visit(5);
-  assert.match(text(), /20Wörter ohne Note/, 'gone from answers/: the marks decide again');
+  assert.match(text(), / · 20 ohne Note/, 'gone from answers/: the marks decide again');
 });
 
 test('a page left open: back on it after more than an hour, the base is read again, quietly', async () => {
@@ -245,12 +258,12 @@ test('a page left open: back on it after more than an hour, the base is read aga
   github.network = 'offline';
   await back();
   assert.ok(requests.length > before);
-  assert.match(text(), /20Wörter ohne Note/, 'a reading that fails leaves the old base on the screen');
+  assert.match(text(), / · 20 ohne Note/, 'a reading that fails leaves the old base on the screen');
   assert.doesNotMatch(text(), /Das hat nicht geklappt/);
 
   github.network = 'ok';
   await back();
-  assert.match(text(), /22Wörter ohne Note/, 'the next return tries again');
+  assert.match(text(), / · 22 ohne Note/, 'the next return tries again');
 
   const after = requests.length;
 
@@ -262,7 +275,7 @@ test('a page left open: back on it after more than an hour, the base is read aga
 });
 
 test('× ends the batch: what is answered is written down, the rest stays in the queue', async () => {
-  button('Quiz starten').listeners.click();
+  await start();
   pass();
   pass();
 
@@ -270,19 +283,19 @@ test('× ends the batch: what is answered is written down, the rest stays in the
 
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
   await settle();
-  assert.match(text(), /Quiz 1 ist fertig/);
-  assert.match(text(), /2von 2 genau/);
+  assert.match(text(), /Batch 1 ist fertig/);
+  assert.match(text(), /2 von 2 genau/);
   assert.match(status(), /Gesendet\./);
   assert.equal(puts().length, before + 1);
   assert.equal(files.get(puts().at(-1).name).trimEnd().split('\n').length, 2);
 
   // the next one: the same sitting, its second file
   await settle();
-  button('Nächstes Quiz').listeners.click();
+  button('Nächster Batch').listeners.click();
   pass();
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
   await settle();
-  assert.match(text(), /Quiz 2 ist fertig/);
+  assert.match(text(), /Batch 2 ist fertig/);
 
   const [first, second] = puts().slice(-2).map(put => /\/([0-9a-f-]{36})-b(\d)-/.exec(put.name).slice(1));
 
@@ -291,7 +304,7 @@ test('× ends the batch: what is answered is written down, the rest stays in the
 
   // a question on the screen while the page is drawn again (an earlier quiz has just arrived): its
   // nodes are not touched, or the phone would close its keyboard
-  button('Nächstes Quiz').listeners.click();
+  button('Nächster Batch').listeners.click();
   pass();
 
   let arrive;
@@ -302,14 +315,18 @@ test('× ends the batch: what is answered is written down, the rest stays in the
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
   await settle();
   assert.match(status(), /Sende 1 Antwort …/);
-  button('Nächstes Quiz').listeners.click();
+  button('Nächster Batch').listeners.click();
 
-  const replace = main.replaceChildren;
+  const { insertBefore, removeChild } = main;
   let redrawn = 0;
 
-  main.replaceChildren = function (...nodes) {
+  main.insertBefore = function (...one) {
     redrawn += 1;
-    replace.apply(this, nodes);
+    insertBefore.apply(this, one);
+  };
+  main.removeChild = function (...one) {
+    redrawn += 1;
+    removeChild.apply(this, one);
   };
   assert.equal(items.has('lehre:answers'), true, 'still on its way');
   arrive();
@@ -318,19 +335,21 @@ test('× ends the batch: what is answered is written down, the rest stays in the
   assert.equal(items.has('lehre:answers'), false, 'arrived meanwhile');
   assert.match(text(), /Frage 1 von/);
   assert.equal(redrawn, 0);
-  main.replaceChildren = replace;
+  Object.assign(main, { insertBefore, removeChild });
 
   // × before any answer leaves no trace
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
   await settle();
   assert.equal(puts().length, before + 3);
   assert.equal(items.has('lehre:quiz'), false);
-  assert.match(text(), /16Wörter ohne Note/);
+  assert.ok(button('Quiz starten'), 'back on the word list');
+  await go('#/quiz');
+  assert.match(text(), / · 16 ohne Note/);
 });
 
 test('a key that may not write: the answers wait and the reason is said; «Schlüssel löschen» keeps them', async () => {
   github.writing = 403;
-  button('Quiz starten').listeners.click();
+  await start();
   pass();
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
   await settle();
@@ -426,20 +445,21 @@ test('a quiz sent while the base is being read: its words do not come back with 
   [...files.keys()].filter(name => name.startsWith('answers/')).forEach(name => files.delete(name));
   await back();
 
-  const count = () => Number(/(\d+)W(?:ort|örter) ohne Note/.exec(text())[1]);
+  const count = () => Number(/ · (\d+) ohne Note/.exec(text())[1]);
   const before = count();
   const arrive = slow('GET');
 
   // the load has asked for answers/ already; what it was told is on its way
   await back();
   github.hold.GET = null;
-  button('Quiz starten').listeners.click();
+  await start();
   pass();
   leave();
   await settle();
   assert.match(status(), /Gesendet\./);
   await arrive();
   button('Beenden').listeners.click();
+  await settle();
   assert.equal(count(), before - 1);
 
   // the PC takes it in without a mark (a slip): the next reading brings the word back
@@ -452,7 +472,7 @@ test('another account while answers are on their way: they arrive, and the new o
   const text = '{"key":"fremd"}\n';
 
   items.set('lehre:answers', JSON.stringify([{ to: 'someone/lehre-other', path: 'answers/2031-04-03/x.jsonl', keys: ['fremd'], text }]));
-  button('Quiz starten').listeners.click();
+  await start();
   pass();
 
   const arrive = slow('PUT');
@@ -483,13 +503,13 @@ test('the example base: a quiz to look at, nothing kept, nothing sent', async ()
   button('Beispiel ansehen').listeners.click();
   await settle();
   await go('#/quiz');
-  assert.match(text(), /7Wörter ohne Note/);
-  button('Quiz starten').listeners.click();
+  assert.match(text(), / · 7 ohne Note/);
+  await start();
   button('Weiß nicht').listeners.click();
   all(main).find(node => node.attributes['aria-label'] === 'Quiz beenden').listeners.click();
   await settle();
   assert.match(text(), /Im Beispiel wird nichts gespeichert\./);
-  assert.match(text(), /0von 1 genau/);
+  assert.match(text(), /0 von 1 genau/);
   // the first «Beenden» is the banner's: out of the example
   button('Beenden').listeners.click();
   await settle();
@@ -501,11 +521,12 @@ test('no grading.json, or a broken one: the quiz says so and does not start', as
   for (const broken of ['{"v":1}', 'not json']) {
     files.set('grading.json', broken);
     await visit(`broken-${broken.length}`);
-    await go('#/quiz');
+    await go('#/quiz/alle');
     assert.match(text(), /Das Quiz kann nicht bewerten/);
     assert.match(text(), /grading\.json/);
     assert.equal(find('Quiz starten'), undefined);
     await go('#/woerter');
+    button('Meine WörterGanze Datenbank').listeners.click();
     assert.equal(all(main).filter(node => node.className === 'word').length, 21, 'the other screens work');
   }
 });

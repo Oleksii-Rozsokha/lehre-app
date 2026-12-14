@@ -6,18 +6,20 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 import { createAnswers, memoryStorage, sendWaiting } from '../lib/answers.js';
-import { loadAnswered } from '../lib/base.js';
+import { loadAnswered, loadTaken } from '../lib/base.js';
 import { GitHubError } from '../lib/github.js';
 import { validateEvent } from '../lib/grading.js';
 import {
   answerRun,
+  askedOf,
   countsOf,
   currentItem,
   filesOf,
   gradeOf,
   isFilled,
   isRetyped,
-  pickBatch,
+  leftOf,
+  orderOf,
   questionsOf,
   startRun,
 } from '../lib/quiz.js';
@@ -30,7 +32,7 @@ const SIT = '1b4e28ba-2fa1-4d1b-883f-0016d3cca427';
 
 // --- which words --------------------------------------------------------------------------
 
-test('the quiz asks words with no mark, none that is hidden, and none whose answer could not be written down', () => {
+test('the quiz asks every word once, the learned ones too, and none whose answer could not be written down', () => {
   const words = [
     entry('a'),
     entry('b', { mark: '✓' }),
@@ -38,10 +40,11 @@ test('the quiz asks words with no mark, none that is hidden, and none whose answ
     entry('d'),
     entry('e', { uk: ' ' }),
     entry('f'.repeat(101)),
+    entry('g', { mark: '✓✓✓' }),
+    entry('a'),
   ];
 
-  assert.deepEqual(keysOf(questionsOf(words)), ['a', 'd']);
-  assert.deepEqual(keysOf(questionsOf(words, new Set(['a']))), ['d']);
+  assert.deepEqual(keysOf(questionsOf(words)), ['a', 'b', 'c', 'd', 'g']);
 });
 
 test('the order: the newest day first, by chance inside a day, no day after them, «to learn» last', () => {
@@ -54,28 +57,66 @@ test('the order: the newest day first, by chance inside a day, no day after them
   const order = seed => {
     let at = seed;
 
-    return keysOf(pickBatch(questions, days, { random: () => draws[at++ % draws.length] }));
+    return keysOf(orderOf(questions, { days, random: () => draws[at++ % draws.length] }));
   };
 
   assert.deepEqual(order(0), ['neu2', 'neu3', 'neu1', 'alt1', 'alt2', 'ohne1', 'ohne2', 'lern']);
   assert.deepEqual(order(0).toSorted(), order(3).toSorted());
   assert.notDeepEqual(order(0), order(3), 'another draw, another order');
-  assert.deepEqual(keysOf(pickBatch(questions, days, { size: 3, random: () => 0 })), ['neu1', 'neu2', 'neu3']);
 });
 
-test('a batch is 15 words; older days are read only while it is not full', () => {
+test('the order: after the words with no mark the others, the weakest first; what is answered already, last', () => {
+  const questions = questionsOf([
+    entry('drei', { mark: '✓✓✓' }),
+    entry('zwei', { mark: '✓✓' }),
+    entry('eins', { mark: '✓' }),
+    entry('fehler', { mark: '✗' }),
+    entry('fehler-lern', { mark: '✗', note: 'вивчити' }),
+    entry('lern', { note: 'вивчити' }),
+    entry('heute'),
+    entry('ohne'),
+  ]);
+
+  assert.deepEqual(
+    keysOf(orderOf(questions, { answered: new Set(['heute']), days: [['drei', 'ohne']], random: () => 0 })),
+    ['ohne', 'lern', 'fehler', 'fehler-lern', 'eins', 'zwei', 'drei', 'heute'],
+  );
+});
+
+test('the order: a word that had an answer and has no mark yet stands with the missed ones, not first', () => {
+  const questions = questionsOf([entry('gefragt'), entry('eins', { mark: '✓' }), entry('fehler', { mark: '✗' }), entry('ohne')]);
+  const order = more => keysOf(orderOf(questions, { random: () => 0, ...more }));
+
+  assert.deepEqual(order({}), ['gefragt', 'ohne', 'fehler', 'eins']);
+  assert.deepEqual(order({ asked: new Set(['gefragt']) }), ['ohne', 'gefragt', 'fehler', 'eins']);
+});
+
+test('the next batch of a quiz asks what its earlier ones have not', () => {
+  const questions = questionsOf(names(1, 40).map(key => entry(key)));
+  const answer = (run, count) => (count ? answer(answerRun(run, 'x'), count - 1) : run);
+  const first = answer(startRun({ items: questions.slice(0, 15), to: 'a/b' }), 15);
+  const second = answer(startRun({ items: questions.slice(15, 30), to: 'a/b', asked: askedOf(first), batch: 2 }), 2);
+
+  assert.deepEqual(keysOf(leftOf(questions, first)), names(16, 40));
+  assert.deepEqual(keysOf(leftOf(questions, second)), names(18, 40), 'broken off after two: the other 13 are still to come');
+  // a batch begun by an older version of the page knows no earlier ones
+  assert.equal(leftOf(questions, { ...first, asked: undefined }).length, 25);
+});
+
+test('older days are read only while a batch is not full, and only for words with no mark', () => {
   const questions = questionsOf(names(1, 40).map(key => entry(key)));
 
-  assert.equal(pickBatch(questions, []).length, 15);
+  assert.equal(isFilled(questions, []), false);
+  assert.equal(isFilled([...questions.slice(0, 15), ...questionsOf(names(50, 90).map(key => entry(key, { mark: '✓' })))], []), true, 'all of them are asked: no order to read for');
   assert.equal(isFilled(questions, [names(1, 14)]), false);
   assert.equal(isFilled(questions, [names(1, 14), names(15, 15)]), true);
   assert.equal(isFilled(questions, [names(1, 14), names(1, 14)]), false, 'a word counts once');
-  assert.equal(isFilled(questionsOf([...names(1, 14).map(key => entry(key)), entry('lern', { note: 'вивчити' })]), [[...names(1, 14), 'lern']]), false);
+  assert.equal(isFilled(questionsOf([...names(1, 15).map(key => entry(key)), entry('lern', { note: 'вивчити' })]), [[...names(1, 14), 'lern']]), false);
 });
 
 // --- an answer ----------------------------------------------------------------------------
 
-const runOf = (words, more) => startRun({ items: pickBatch(questionsOf(words), [], { random: () => 0 }), to: 'a/b', sit: SIT, ...more });
+const runOf = (words, more) => startRun({ items: orderOf(questionsOf(words), { random: () => 0 }).slice(0, 15), to: 'a/b', sit: SIT, ...more });
 
 test('an answer becomes a line the PC\'s reader takes; the run goes on to the next word', () => {
   const first = runOf([entry('der Flurb', { group: 'noun' }), entry('plimmen')]);
@@ -100,6 +141,40 @@ test('an answer becomes a line the PC\'s reader takes; the run goes on to the ne
   assert.equal(third.answers[1].line.cls, 'dontknow');
   assert.notEqual(third.answers[0].line.id, third.answers[1].line.id);
   assert.equal(currentItem(third), null);
+});
+
+test('a word with two accepted forms: each is right in full, whichever article stands first', () => {
+  const said = (words, typed) => {
+    const run = answerRun(runOf(words), typed);
+
+    return { ...run.answers[0].line, item: run.items[0] };
+  };
+  const twoArticles = [entry('das Plon / der Plon', { group: 'noun' })];
+  const pair = [entry('die Flurbliche / der Flurbliche', { group: 'noun' })];
+  const facts = line => [line.cls, line.notes ?? []];
+
+  for (const [words, forms] of [[twoArticles, ['das Plon', 'der Plon']], [pair, ['die Flurbliche', 'der Flurbliche']]]) {
+    for (const form of forms) {
+      const line = said(words, form);
+
+      assert.deepEqual(facts(line), ['match', []], form);
+      assert.deepEqual(line.want, forms, 'the line still names every accepted form');
+      assert.equal(validateEvent({ v: line.v, ...line, item: undefined }).ok, true);
+    }
+  }
+
+  assert.deepEqual(facts(said(twoArticles, 'die Plon')), ['check', ['near']], 'an article that neither form has');
+  assert.deepEqual(facts(said(twoArticles, 'der plon')), ['match', ['case']], 'the form whose article fits, with its own note');
+  assert.deepEqual(facts(said(twoArticles, 'Plon')), ['match', ['article']]);
+  assert.deepEqual(facts(said(twoArticles, 'ganz anders')), ['check', []]);
+  assert.deepEqual(facts(said([entry('krapf schön / plim')], 'plin')), ['check', ['near']], 'near the second form');
+  // the form with the fewest notes, not the first that fits
+  assert.deepEqual(facts(said([entry('grösselig / größelig', { group: 'adj' })], 'größelig')), ['match', []]);
+
+  const [item] = questionsOf(twoArticles);
+  const strict = { exact: ['article', 'case'] };
+
+  assert.deepEqual(['das Plon', 'der Plon', 'die Plon', 'Plon', 'der plon'].map(typed => isRetyped(typed, item, strict)), [true, true, false, false, false]);
 });
 
 test('what the screen says: by his switches, not by the class alone', () => {
@@ -408,7 +483,7 @@ test('the answers GitHub has: every file of every day, each read once', async ()
     'answers/2031-03-10/b-b1.jsonl': '{"key":"drei"}\nbroken\n{"nokey":1}\n',
   };
   const source = {
-    folders: async folder => (folder === 'answers' ? ['2031-03-09', '2031-03-10'] : []),
+    folders: async folder => (folder === 'answers' ? [{ name: '2031-03-09' }, { name: '2031-03-10' }] : []),
     names: async folder =>
       [...Object.keys(texts), 'answers/2031-03-09/notes.txt'].filter(name => name.startsWith(`${folder}/`)).map(name => name.split('/').at(-1)),
     text: async path => {
@@ -434,4 +509,58 @@ test('the answers GitHub has: every file of every day, each read once', async ()
     'answers/2031-03-10/c-b1.jsonl': ['vier'],
   });
   assert.deepEqual(read.slice(2), ['answers/2031-03-10/c-b1.jsonl']);
+});
+
+test('what the PC has taken in: one listing while nothing changes, and no file read twice', async () => {
+  const asked = [];
+  const texts = {
+    'taken/2031-03-09/a-b1.jsonl': '{"key":"eins"}\n',
+    'taken/2031-03-10/b-b1.jsonl': '{"key":"zwei"}\n{"key":"drei"}\n',
+  };
+  const days = () => [...new Set(Object.keys(texts).map(path => path.split('/')[1]))];
+  const source = {
+    folders: async folder => {
+      asked.push(folder);
+
+      return days().map(name => ({ name, sha: Object.keys(texts).filter(path => path.includes(name)).join() }));
+    },
+    names: async folder => {
+      asked.push(folder);
+
+      return Object.keys(texts).filter(path => path.startsWith(`${folder}/`)).map(path => path.split('/').at(-1));
+    },
+    text: async path => {
+      asked.push(path);
+
+      return texts[path];
+    },
+  };
+  const since = async (...args) => {
+    asked.length = 0;
+
+    return loadTaken(source, ...args);
+  };
+
+  const first = await since();
+
+  assert.deepEqual(first.files, { 'taken/2031-03-09/a-b1.jsonl': ['eins'], 'taken/2031-03-10/b-b1.jsonl': ['zwei', 'drei'] });
+  assert.equal(asked.length, 5, 'a new device: the folder, its two days, their two files');
+  assert.deepEqual(await since(first), first);
+  assert.deepEqual(asked, ['taken'], 'nothing changed: one request');
+
+  // a file this browser sent: the PC has moved it, its keys are known; another device's is read
+  texts['taken/2031-03-10/c-b1.jsonl'] = '{"key":"vier"}\n';
+  texts['taken/2031-03-11/d-b1.jsonl'] = '{"key":"fünf"}\n';
+
+  const third = await since(first, { 'answers/2031-03-10/c-b1.jsonl': ['vier'] });
+
+  assert.deepEqual(third.files, { ...first.files, 'taken/2031-03-10/c-b1.jsonl': ['vier'], 'taken/2031-03-11/d-b1.jsonl': ['fünf'] });
+  assert.deepEqual(asked.toSorted(), ['taken', 'taken/2031-03-10', 'taken/2031-03-11', 'taken/2031-03-11/d-b1.jsonl']);
+
+  // a day that is gone is forgotten; a source that names no sha is looked into each time
+  delete texts['taken/2031-03-09/a-b1.jsonl'];
+  assert.equal('taken/2031-03-09/a-b1.jsonl' in (await since(third)).files, false);
+  source.folders = async () => days().map(name => ({ name }));
+  await since(await since());
+  assert.equal(asked.length, 2, 'the two days again, no file');
 });

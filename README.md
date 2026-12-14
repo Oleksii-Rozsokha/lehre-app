@@ -6,5 +6,7 @@ No build step: the files here are served as they are; nothing needs to be instal
 - Look at it: `node tools/serve.mjs`, open http://127.0.0.1:5197/ and press «Beispiel ansehen» (demo/: an example base of invented words, made by `node tools/make-demo.mjs`).
 - Tests: `node --test test/` · that the tests can fail: `node tools/run-mutants.mjs`.
 - lib/grading.js is generated from the learning site's source, never edited: `node tools/make-grading.mjs <the site's folder>` (`--check`: is it up to date).
-- The quiz asks the words that have no mark yet. A finished one becomes one new file, answers/<day>/<quiz>-b<n>-<last answer>.jsonl, in the private repository; until it has arrived it waits in the browser. The page never changes a file that is there.
+- The Wörterbuch and the Quiz share one choice (level, book, Lektion; lib/choice.js). books/<book>.json of the private repository holds every word a book prints (lib/course.js); without it a book shows his own words alone.
+- A mark comes from one place, lib/mark-source.js.
+- A quiz is over a Lektion, the newest day or the whole database, 15 words at a time. A finished batch becomes one new file, answers/<day>/<quiz>-b<n>-<last answer>.jsonl, in the private repository; until it has arrived it waits in the browser. The page never changes a file that is there. The PC moves what it has taken in to taken/; the page reads the words' keys there, so that a book word with no entry in the database counts as asked.
 - probe/ is a one-page check that a browser can read and write the private repository with a token.

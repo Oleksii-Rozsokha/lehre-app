@@ -43,7 +43,7 @@ test('h: children may be nested lists; null, undefined and false are left out; a
 });
 
 test('markPill: a sign and a spoken name for every mark', () => {
-  const pills = ['✓✓✓', '✓✓', '✓', '✗', ''].map(markPill);
+  const pills = ['✓✓✓', '✓✓', '✓', '✗', ''].map(mark => markPill({ mark }));
 
   assert.deepEqual(pills.map(pill => pill.children[0]), ['●●●', '●●○', '●○○', '✗', '○○○']);
   assert.deepEqual(
@@ -51,6 +51,10 @@ test('markPill: a sign and a spoken name for every mark', () => {
     ['mark mark--known', 'mark mark--learning', 'mark mark--learning', 'mark mark--missed', 'mark mark--fresh'],
   );
   assert.ok(pills.every(pill => pill.attributes['aria-label']));
+
+  const unmet = markPill({ mark: '', isNew: true });
+
+  assert.deepEqual([unmet.className, unmet.children[0]], ['mark mark--unmet', 'neu']);
 });
 
 test('stateTile: the bar has a part for every state that has words; the chips carry the counts', () => {
@@ -80,6 +84,11 @@ test('stateTile: the bar has a part for every state that has words; the chips ca
   );
   chips.children[4].listeners.click();
   assert.deepEqual(picked, ['fresh']);
+  // the book's words he has not met: a fifth part and a fifth chip, only where there are any
+  const withUnmet = stateTile({ total: 3, known: 0, learning: 0, missed: 0, fresh: 1, unmet: 2 }, { caption: 'x', onPick: () => {} });
+
+  assert.equal(withUnmet.children[1].children.at(-1).className, 'state__part state__part--unmet');
+  assert.equal(withUnmet.children[2].children.at(-1).children.at(-1), 'Neu 2');
   // no words at all: no bar (a bar of nothing would be an empty gap)
   assert.equal(stateTile({ total: 0, known: 0, learning: 0, missed: 0, fresh: 0 }, { caption: 'x' }).children.length, 2);
 });

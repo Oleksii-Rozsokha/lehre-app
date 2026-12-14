@@ -3,9 +3,16 @@
 
 import { createAnswers, memoryStorage, sendWaiting } from '../lib/answers.js';
 import { dropCache, folderSource, githubSource, loadBase, readCache, saveCache } from '../lib/base.js';
+import { createChoice } from '../lib/choice.js';
+import { courseOf, currentBook } from '../lib/course.js';
 import { createClient } from '../lib/github.js';
+import { localDay } from '../lib/grading.js';
+import { markSource } from '../lib/mark-source.js';
+import { createSpeech } from '../lib/speech.js';
+import { listenForDrags } from './drag.js';
+import { levelCard } from './picker.js';
 import { forgetKey, readSettings, writeSettings } from './settings.js';
-import { errorTile, h, keepChosenInView } from './ui.js';
+import { errorTile, h, keepChosenInView, placeNodes } from './ui.js';
 import { grammarView } from './views/grammar.js';
 import { progressView } from './views/progress.js';
 import { freshQuizView, quizView } from './views/quiz.js';
@@ -36,6 +43,12 @@ const storage = (() => {
   }
 })();
 
+/** level, book, Lektion: one choice for the Wörterbuch and the Quiz, kept in this browser */
+const choice = createChoice(storage);
+
+/** a German voice of this device, if it has one */
+const speech = createSpeech(window.speechSynthesis, () => render());
+
 const freshMemo = () => ({
   words: freshWordsView(),
   quiz: freshQuizView(),
@@ -43,6 +56,12 @@ const freshMemo = () => ({
   grammar: new Map(),
   /** the answers to the example base: gone with it, never among his */
   exampleAnswers: createAnswers(memoryStorage()),
+  /** and so is what he picks in it: its books are not his */
+  exampleChoice: createChoice(memoryStorage()),
+  /** { base, sight, levels, card, current }: the books of the base on the screen, and their level card */
+  shelf: null,
+  /** the level has just changed: its books slide in once */
+  isLevelFresh: false,
   /** the files sent in this visit, { path: keys }: a load that began before may not know them */
   sent: new Map(),
 });
@@ -102,7 +121,7 @@ const load = async () => {
   render();
 
   try {
-    const base = await loadBase(app.source, app.base?.answered);
+    const base = await loadBase(app.source, app.base);
 
     if (run !== app.run) {
       return;
@@ -296,6 +315,44 @@ const renderRail = current => {
   );
 };
 
+/** The base with the marks as they stand now (lib/mark-source.js): what every screen gets. */
+const markedBase = (base, marks) => {
+  const marked = list => list.map(entry => ({ ...entry, mark: marks.of(entry) }));
+
+  return { ...base, words: marked(base.words), instructions: marked(base.instructions) };
+};
+
+/**
+ * The books of the base on the screen, put together once for each state of the marks; the level card
+ * lives as long as the levels are the same.
+ */
+const shelfOf = (base, marked, kept) => {
+  const { memo } = app;
+  const sight = marked.words.map(word => word.mark).join();
+
+  if (memo.shelf?.base !== base || memo.shelf.sight !== sight) {
+    const levels = courseOf(marked);
+    const sightOf = list => JSON.stringify(list.map(one => [one.level, one.books.length]));
+    const isSame = Boolean(memo.shelf) && sightOf(memo.shelf.levels) === sightOf(levels);
+    const card = isSame
+      ? memo.shelf.card
+      : levelCard({
+          levels,
+          onPick: level => {
+            kept.pickLevel(level);
+            // from his whole database back to the books
+            memo.words.mine = null;
+            memo.isLevelFresh = true;
+            render();
+          },
+        });
+
+    memo.shelf = { base, sight, levels, card, current: currentBook(levels) };
+  }
+
+  return memo.shelf;
+};
+
 /** What stands in place of a screen while there is no base to show. */
 const gate = title => {
   const head = h('h1', { class: 'title' }, title);
@@ -333,22 +390,28 @@ function render() {
   const route = routeOf();
   const item = MENU.find(one => one.id === route[0]);
   const kept = app.settings.demo ? app.memo.exampleAnswers : answers;
+  const picked = app.settings.demo ? app.memo.exampleChoice : choice;
+  const marks = markSource({
+    answered: { ...app.base?.answered, ...Object.fromEntries(app.memo.sent) },
+    taken: app.base?.taken?.files,
+    waiting: kept.waiting(target()),
+    day: localDay(new Date()),
+  });
+  const base = app.base && markedBase(app.base, marks);
   const context = {
     app,
     actions,
-    base: app.base,
+    base,
+    marks,
     source: app.source,
     memo: app.memo,
     route,
     rerender: render,
     answers: kept,
+    choice: picked,
+    speech,
+    shelf: base && shelfOf(app.base, base, picked),
     to: target(),
-    /** the words already answered and not yet marked: the quiz does not ask them again */
-    hidden: new Set([
-      ...Object.values(app.base?.answered ?? {}).flat(),
-      ...[...app.memo.sent.values()].flat(),
-      ...kept.waiting(target()).flatMap(file => file.keys),
-    ]),
   };
   let nodes;
 
@@ -384,13 +447,13 @@ function render() {
 
   const shown = nodes.flat(Infinity).filter(node => node !== null && node !== undefined && node !== false);
 
-  // the same nodes (a question on the screen) stay where they are: taken out and put back, the
-  // field would drop the phone's keyboard
-  if (shown.length !== main.children.length || shown.some((node, index) => node !== main.children[index])) {
-    main.replaceChildren(...shown);
-  }
-
+  placeNodes(main, shown);
   keepChosenInView(main);
+
+  if (context.shelf && shown.includes(context.shelf.card.node)) {
+    context.shelf.card.place(picked.of(context.shelf.levels)?.level);
+    app.memo.isLevelFresh = false;
+  }
 
   const again = typing ? document.getElementById(typing.id) : null;
 
@@ -405,6 +468,14 @@ function render() {
     }
   }
 }
+
+listenForDrags(document, (row, shift) => {
+  const card = app.memo.shelf?.card;
+
+  if (row === card?.strip) {
+    card.drop(shift);
+  }
+});
 
 window.addEventListener('hashchange', () => {
   app.menuOpen = false;

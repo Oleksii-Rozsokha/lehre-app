@@ -64,6 +64,46 @@ const lektion = {
     'Plimmen Sie.': ['A1.1 L1'],
   },
 };
+/** the words the books print: [title, [[de, uk, group], …]]; A1.2 has no list: that can happen too */
+const INVENTED = 'Ackel Bömmel Dunster Eulfe Friemel Grolle Hümpel Jaffe Knuspel Lörre Muffer Nöckel Pieze Quarre Rumsel Sülfe';
+const printed = {
+  'a1-1': [
+    ['Flurb und Mönze', [
+      ['der Flurb, -e', 'флурб', 'noun'],
+      ['die Mönze, -n', 'мьонце', 'noun'],
+      ['plimmen', 'плімити', 'verb'],
+      ...INVENTED.split(' ').map((name, index) => [`${['der', 'die', 'das'][index % 3]} ${name}, -n`, `вигадане слово ${index + 1}`, 'noun']),
+    ]],
+    ['Im Krapfelhaus', [
+      ['das Krapfel, -', 'крапфель', 'noun'],
+      ['schlumpig', 'шлюмпний', 'adj'],
+      ['der Trullerich, -e', 'трулерих', 'noun'],
+      ['knörzen', 'кньорцати', 'verb'],
+    ]],
+    ['Ein Titel, der sehr lang ist und zwei Zeilen braucht', [['Guten Plimm!', 'Доброго пліму!', 'phrase']]],
+    ['Ohne Wörter', []],
+  ],
+  'a2-1': [
+    ['Zwirbelzeit', [
+      ['der Zwirbel, -', 'цвірбель', 'noun'],
+      ['verknörzen', 'перекньорцати', 'verb'],
+      ['die Zwunge, -n', 'цвунге', 'noun'],
+    ]],
+    ['Das Glimmerhaus', [
+      ['das Glimmerhäuschenfenster, -', 'віконце блискучого будиночка', 'noun'],
+      ['glimmerig', 'блискучкуватий', 'adj'],
+    ]],
+  ],
+};
+const first = { 'a1-1': 1, 'a2-1': 1 };
+const books = Object.entries(printed).map(([id, lektionen]) => [
+  `${id}.json`,
+  lektionen.map(([title, words], index) => ({
+    n: first[id] + index,
+    title,
+    words: words.map(([de, uk, group]) => ({ key: group === 'noun' ? de.split(',')[0] : de, de, uk, uk_src: 'book', group, page: 10 + index })),
+  })),
+]);
 const days = {
   '2031-03-09.json': ['der Flurb', 'die Mönze', 'plimmen', 'Wie plimmt es?', 'das Krapfel', 'schlumpig', 'zwölfzig', 'Plimmen Sie.'],
   '2031-03-12.json': ['ausfrötzen', 'öftig', 'der Zwirbel', 'die Schnöpfe', 'wessiger', 'Flurbistan'],
@@ -159,6 +199,8 @@ const write = (name, value) => {
 write('vocabulary.json', vocabulary);
 write('instructions.json', instructions);
 write('lektion.json', lektion);
+write('books/index.json', books.map(([name]) => name));
+books.forEach(([name, list]) => write(`books/${name}`, list));
 write('grading.json', { v: 1, case: 'slip', article: 'slip', umlaut: 'right', near: 'slip', other: 'mistake', slip: 'hold' });
 write('days/index.json', Object.keys(days));
 

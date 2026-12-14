@@ -64,7 +64,7 @@ test('a save keeps the key and reads the base from his repository with it', asyn
 
 test('the words of his base are on the screen; a day is read when it is opened', async () => {
   await go('#/woerter');
-
+  button('Meine WörterGanze Datenbank').listeners.click();
   assert.equal(all(main).filter(node => node.className === 'word').length, 22);
 
   const before = requests.length;
@@ -74,7 +74,7 @@ test('the words of his base are on the screen; a day is read when it is opened',
   assert.equal(requests.length, before + 1, 'one request: the newest day');
   assert.match(requests.at(-1).url, /contents\/days\/2031-03-16\.json$/);
   assert.equal(all(main).filter(node => node.className === 'word').length, 6);
-  button('Lektion').listeners.click();
+  button('Buch').listeners.click();
 });
 
 test('grammar: the shelves in his order; a book nobody checked is marked on its shelf and on its pages', async () => {
@@ -155,6 +155,7 @@ test('the next visit with no network shows the copy kept from the last one, and 
   await settle();
   github.network = 'ok';
 
+  button('Meine WörterGanze Datenbank').listeners.click();
   assert.equal(all(main).filter(node => node.className === 'word').length, 22);
   assert.match(textOf(main), /Du siehst den Stand vom letzten Besuch\./);
   assert.match(textOf(main), /Keine Verbindung zu GitHub\./);
@@ -217,6 +218,7 @@ test('the example base opens with no key and no request to GitHub', async () => 
 
   button('Beispiel ansehen').listeners.click();
   await settle();
+  button('Meine WörterGanze Datenbank').listeners.click();
 
   assert.equal(all(main).filter(node => node.className === 'word').length, 22);
   assert.match(textOf(main), /Beispiel mit erfundenen Wörtern\./);

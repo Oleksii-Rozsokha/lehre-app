@@ -2,7 +2,7 @@
 // a field that is built anew would drop the phone's keyboard after every answer.
 
 import { answerRun, currentItem, gradeOf, isRetyped } from '../../lib/quiz.js';
-import { h } from '../ui.js';
+import { h, speakButton } from '../ui.js';
 
 /** a second press this soon after the answer is the same press doubled: it must not skip the right form */
 const GUARD_MS = 400;
@@ -30,11 +30,11 @@ const ruleOf = (note, item) =>
 const keepFocus = event => event.preventDefault();
 
 /**
- * @param {{ run: object, grading: object, onAnswer: (run: object) => void, onDone: (run: object) => void,
- *   onLeave: (run: object) => void }} options onAnswer: after every answer, before anything is shown ·
+ * @param {{ run: object, name: string, grading: object, speech?: object, onAnswer: (run: object) => void, onDone: (run: object) => void,
+ *   onLeave: (run: object) => void }} options name: what the quiz is over · onAnswer: after every answer, before anything is shown ·
  *   onDone: he has seen the last one · onLeave: the ×, with what is answered so far
  */
-export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
+export const questionScreen = ({ run, name, grading, speech, onAnswer, onDone, onLeave }) => {
   let current = run;
   let item = currentItem(run);
   /** ask · done (right or a slip) · retype (the right form is typed again) */
@@ -96,6 +96,12 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
     return h('span', { class: `verdict verdict--${name}` }, `${VERDICTS[name].sign} ${VERDICTS[name].label}`);
   };
   const form = () => h('span', { class: 'quiz__form', lang: 'de' }, item.shown);
+  /** the ▶ of this word, one through all its screens: made anew it would forget that it speaks */
+  let listen = null;
+  /** the word had an answer earlier that day, in this quiz or another one */
+  const isAgain = () => (run.again ?? []).includes(item.key);
+  const again = () =>
+    h('p', { class: 'muted small' }, 'Heute schon beantwortet: für die Note zählt nur die erste Antwort des Tages.');
 
   const drawZone = () => {
     if (phase === 'ask') {
@@ -106,11 +112,11 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
 
     if (phase === 'done') {
       zone.replaceChildren(
-        h('div', { class: 'row' }, form(), pill()),
+        h('div', { class: 'row' }, listen, form(), pill()),
         ...grade.notes.map(one =>
           h('p', { class: 'small' }, `${ruleOf(one, item)} `, h('b', { lang: 'de' }, item.want.join(' / '))),
         ),
-        ...(grade.verdict === 'slip' ? [h('p', { class: 'muted small' }, 'Die Note wächst heute nicht.')] : []),
+        ...(isAgain() ? [again()] : grade.verdict === 'slip' ? [h('p', { class: 'muted small' }, 'Die Note wächst heute nicht.')] : []),
       );
 
       return;
@@ -119,11 +125,15 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
     zone.replaceChildren(
       h(
         'div',
-        { class: 'row' },
+        { class: 'quiz__row' },
+        // it stays while he copies: he may hear the form, only not see it
+        listen,
         isFormShown
           ? form()
-          : [
-              h('span', { class: 'muted' }, 'versteckt, solange du schreibst'),
+          : h(
+              'span',
+              { class: 'quiz__hidden' },
+              h('span', { class: 'muted small' }, 'versteckt, solange du schreibst'),
               h(
                 'button',
                 {
@@ -137,11 +147,17 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
                 },
                 'Noch einmal zeigen',
               ),
-            ],
-        pill(),
+            ),
       ),
-      h('p', { class: 'muted small' }, grade.isDontKnow ? 'Du hast „Weiß nicht“ gewählt.' : `Du hast geschrieben: „${given}“`),
+      // beside what he typed, not beside the form: on a phone that saves a row over the keyboard
+      h(
+        'div',
+        { class: 'quiz__row' },
+        pill(),
+        h('p', { class: 'muted small' }, grade.isDontKnow ? 'Du hast „Weiß nicht“ gewählt.' : `Du hast geschrieben: „${given}“`),
+      ),
       ...(grade.verdict === 'chat' ? [h('p', { class: 'muted small' }, 'Ganze Sätze prüft der Chat nach der Stunde.')] : []),
+      ...(isAgain() ? [again()] : []),
     );
   };
 
@@ -168,7 +184,7 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
     );
     prompt.textContent = item.prompt;
     label.textContent = {
-      ask: hasArticle(item) ? 'Mit Artikel, wenn du ihn weißt' : 'Schreib es auf Deutsch',
+      ask: hasArticle(item) ? 'Mit Artikel, wenn du ihn weißt' : 'Deine Antwort',
       done: 'Deine Antwort',
       retype: 'Schreib die richtige Form ab',
     }[phase];
@@ -205,6 +221,7 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
     current = answerRun(current, given, { dontKnow: isDontKnow });
     onAnswer(current);
     grade = gradeOf(current.answers.at(-1).line, grading);
+    listen = speakButton(speech, item);
     answeredAt = Date.now();
     isFormShown = true;
     phase = grade.needsRetype ? 'retype' : 'done';
@@ -269,12 +286,13 @@ export const questionScreen = ({ run, grading, onAnswer, onDone, onLeave }) => {
           '×',
         ),
       ),
+      h('p', { class: 'quiz-head__name' }, [name, `Batch ${run.batch}`].filter(Boolean).join(' · ')),
       steps,
     ),
     h(
       'form',
       { class: 'tile quiz__card', 'aria-label': 'Frage', onsubmit: press },
-      prompt,
+      h('div', { class: 'quiz__word' }, h('p', { class: 'field__label' }, 'Schreib es auf Deutsch'), prompt),
       zone,
       h('div', { class: 'field' }, label, input),
       keys,
