@@ -4,9 +4,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { validateEvent } from '../lib/grading.js';
+import { questionsOf, startRun } from '../lib/quiz.js';
 import { all, openBrowser, textOf } from '../tools/stand-in-browser.mjs';
 
-const { main, items, requests, files, settle, go, find, button, field, type } = openBrowser();
+const { main, items, requests, files, github, settle, go, find, button, field, type } = openBrowser();
 
 items.set('lehre:owner', 'someone');
 items.set('lehre:repo', 'lehre-base');
@@ -114,7 +116,7 @@ test('one choice for both screens, and for the next visit', async () => {
   await go('#/quiz');
   assert.deepEqual(books(), ['Hier! A1.1*', 'Hier! A1.2']);
   assert.match(text(), /Hier! A1\.1 · alle Wörter der Lektion/);
-  assert.deepEqual(withClass('lektion--on').map(textOf), ['L2Im Krapfelhaus4 Wörter+ Extra+1 Wort']);
+  assert.deepEqual(withClass('lektion--on').map(textOf), ['L2Im Krapfelhaus4 Wörter · 1 gefragt+ Extra+1 Wort']);
   assert.deepEqual(withClass('lektion').map(textOf).at(-1), 'L4Ohne Wörter0 Wörter+ Extrakeine');
   assert.equal(all(withClass('lektion').at(-1)).filter(node => node.tag === 'a').length, 0, 'nothing to open there');
 
@@ -139,63 +141,131 @@ test('one choice for both screens, and for the next visit', async () => {
 
   await visit(2);
   assert.equal(books()[0], 'Hier! A1.1*');
-  assert.deepEqual(withClass('lektion--on').map(textOf), ['L2Im Krapfelhaus4 Wörter+ Extra+1 Wort']);
+  assert.deepEqual(withClass('lektion--on').map(textOf), ['L2Im Krapfelhaus4 Wörter · 1 gefragt+ Extra+1 Wort']);
 });
 
-test('a quiz of a Lektion: the list first; a word not in his database is shown, counted, and not asked yet', async () => {
+/** by chance = in the order the words stand in */
+const random = Math.random;
+const asks = () => textOf(withClass('quiz__prompt')[0]);
+const row = n => textOf(withClass('lektion')[n - 1]);
+const leave = async () => {
+  labelled('Quiz beenden').listeners.click();
+  await settle();
+};
+
+test('a quiz of a Lektion asks every word of it; one he has not met is asked like any other', async () => {
+  Math.random = () => 0;
+  await go('#/quiz');
+  assert.equal(row(2), 'L2Im Krapfelhaus4 Wörter · 1 gefragt+ Extra+1 Wort', 'the one that has a mark');
+  assert.equal(row(3).includes('gefragt'), false);
+
   await go('#/quiz/lektion/a1-1/2');
   assert.match(text(), /Quiz · Lektion · A1\.1 L2 Im Krapfelhaus/);
-  assert.match(text(), /Das Quiz fragt alle 2 Wörter der Lektion, die schwachen zuerst\./);
-  assert.match(text(), /2 Wörter der Lektion sind noch nicht in deiner Datenbank; das Quiz fragt sie noch nicht\./);
+  assert.match(text(), /Das Quiz fragt alle 4 Wörter der Lektion, die schwachen zuerst\./);
   assert.deepEqual(withClass('asked__one').map(textOf), ['1крапфель', '2шлюмпний', '3трулерихneu', '4кньорцатиneu']);
 
   await go('#/quiz/extra/a1-1/2');
   assert.match(text(), /A1\.1 L2 Im Krapfelhaus \+ Extra/);
-  assert.match(text(), /alle 3 Wörter der Lektion, deine mitgezählt, die schwachen zuerst/);
+  assert.match(text(), /alle 5 Wörter der Lektion, deine mitgezählt, die schwachen zuerst/);
 
   button('Quiz starten').listeners.click();
-  assert.match(text(), /Frage 1 von 3×Lektion · A1\.1 L2 Im Krapfelhaus \+ Extra · Batch 1/);
-  assert.match(text(), /крапфель/, 'the one with no mark comes first');
+  assert.match(text(), /Frage 1 von 5×Lektion · A1\.1 L2 Im Krapfelhaus \+ Extra · Batch 1/);
+  assert.equal(asks(), 'крапфель');
   type('answer', 'das Krapfel');
   submit();
   assert.doesNotMatch(text(), /Heute schon beantwortet/);
-  labelled('Quiz beenden').listeners.click();
-  await settle();
-  assert.match(text(), /Quiz · Lektion · A1\.1 L2 Im Krapfelhaus \+ Extra · noch 2 Wörter/);
+  await leave();
+  assert.match(text(), /Quiz · Lektion · A1\.1 L2 Im Krapfelhaus \+ Extra · noch 4 Wörter/);
+  assert.equal(withClass('result__change').length, 0, 'the page does not know his new mark, and shows none');
   button('Nächster Batch').listeners.click();
-  assert.match(text(), /Frage 1 von 2×.*Batch 2/, 'the two that are left, not the answered one again');
-  assert.doesNotMatch(text(), /крапфель/);
-  labelled('Quiz beenden').listeners.click();
-  await settle();
+  assert.match(text(), /Frage 1 von 4×.*Batch 2/, 'the four that are left, not the answered one again');
+  assert.equal(asks(), 'трулерих');
+  type('answer', 'der Trullerich');
+  submit();
+  assert.match(text(), /✓ genau/);
+  await leave();
+  assert.deepEqual(withClass('result__change').map(textOf), ['Note folgt'], 'a word with no entry: it is said that its mark comes');
+
+  // its line is one the PC takes: the list's key, every field of the form
+  const [line] = [...files].filter(([name]) => name.startsWith('answers/')).map(([, body]) => JSON.parse(body)).filter(one => one.key === 'der Trullerich');
+
+  assert.deepEqual([line.want, line.typed, line.cls], [['der Trullerich'], 'der Trullerich', 'match']);
+  assert.equal(validateEvent(line).ok, true);
 
   // the link of another quiz leads there, not to the result that is still open
   await go('#/quiz/tag');
   assert.match(text(), /Arbeit des Tages · 16\.03/);
   assert.equal(withClass('asked__one').length, 5, 'the day\'s words; its instruction is no word');
+  await go('#/quiz');
+  assert.equal(row(2), 'L2Im Krapfelhaus4 Wörter · 3 gefragt+ Extra+1 Wort');
 });
 
 test('a word answered today comes last, and the page says that a second answer does not count', async () => {
   await go('#/quiz/lektion/a1-1/2');
   button('Quiz starten').listeners.click();
-  // «schlumpig» knows three marks, «das Krapfel» none; but that one had its answer today
-  assert.match(text(), /шлюмпний/);
-  button('Weiß nicht').listeners.click();
-  assert.doesNotMatch(text(), /Heute schon beantwortet/);
-  type('answer', 'schlumpig');
-  submit();
-  assert.match(text(), /крапфель/);
-  type('answer', 'das Krapfel');
-  submit();
-  assert.match(text(), /Heute schon beantwortet: für die Note zählt nur die erste Antwort des Tages\./);
-  clock += 1000;
-  button('Zum Ergebnis');
-  submit();
+
+  const order = [];
+
+  for (const [uk, de, again] of [['кньорцати', 'knörzen', false], ['шлюмпний', 'schlumpig', false], ['крапфель', 'das Krapfel', true], ['трулерих', 'der Trullerich', true]]) {
+    order.push(asks());
+    assert.equal(asks(), uk);
+    type('answer', de);
+    submit();
+    assert.equal(/Heute schon beantwortet: für die Note zählt nur die erste Antwort des Tages\./.test(text()), again, de);
+    submit();
+  }
+
   assert.equal(find('Nächster Batch'), undefined, 'everything is asked');
-  assert.equal(withClass('result__change').length, 0, 'the page does not know the new marks, and shows none');
   button('Beenden').listeners.click();
   await settle();
   assert.equal(globalThis.location.hash, '#/quiz');
   assert.match(text(), /Wähle, was du wiederholen willst/);
+  assert.equal(row(2), 'L2Im Krapfelhaus4 Wörter · alle gefragt+ Extra+1 Wort');
+});
+
+test('the PC has taken the answers in: a book word still counts as asked, his own word is not held back', async () => {
+  await settle();
+
+  for (const [name, body] of [...files].filter(([name]) => name.startsWith('answers/'))) {
+    files.delete(name);
+    files.set(name.replace('answers/', 'taken/'), body);
+  }
+
+  const reads = async number => {
+    const before = requests.length;
+
+    await visit(number);
+
+    return requests.slice(before).map(one => one.name).filter(name => name.startsWith('taken'));
+  };
+  const day = [...files.keys()].find(name => name.startsWith('taken/')).split('/')[1];
+
+  assert.deepEqual(await reads('taken-1'), ['taken', `taken/${day}`], 'this browser knows what it sent');
+  assert.deepEqual(await reads('taken-2'), ['taken'], 'and then one request a visit');
+  items.delete('lehre:base');
+  assert.equal((await reads('taken-3')).length, 2 + 3, 'another device reads the three files once');
+
+  await go('#/quiz/lektion/a1-1/2');
+  button('Quiz starten').listeners.click();
+
+  const order = [];
+
+  for (let left = 4; left > 0; left -= 1) {
+    order.push(asks());
+    button('Weiß nicht').listeners.click();
+    assert.match(text(), /Heute schon beantwortet/);
+    type('answer', textOf(withClass('quiz__form')[0]).split(',')[0]);
+    submit();
+  }
+
+  assert.deepEqual(order, ['крапфель', 'трулерих', 'кньорцати', 'шлюмпний'], 'his unmarked word first, then the two that were asked, the known one last');
+  button('Beenden').listeners.click();
+  await settle();
+
+  await go('#/woerter');
+  button('L2 Im Krapfelhaus').listeners.click();
+  assert.equal(withClass('mark--unmet').length, 2, 'in the Wörterbuch they stay «neu»');
+  Math.random = random;
 });
 
 test('a link to a quiz that is not there says so', async () => {
@@ -226,6 +296,42 @@ test('a book\'s list that cannot be read is said on both screens; his own words 
   files.delete('books/a1-1.json');
 });
 
+test('a browser that still holds what the page before this one kept: its copy shows, its batch goes on', async () => {
+  const { v, base } = JSON.parse(items.get('lehre:base'));
+  const old = { ...base };
+
+  // the page of before knew no books, no choice, no taken answers, and no plan of a batch
+  ['books', 'booksProblem', 'taken'].forEach(name => delete old[name]);
+  items.set('lehre:base', JSON.stringify({ v, base: old }));
+  items.delete('lehre:choice');
+  github.network = 'offline';
+  await visit('old-1');
+  await go('#/quiz');
+  assert.match(text(), /Du siehst den Stand vom letzten Besuch\./);
+  assert.match(text(), /Hier! A2\.1 · deine Wörter der Lektion/);
+  await go('#/woerter');
+  assert.ok(words().length > 0);
+
+  const [first, second] = questionsOf(base.words);
+  const { plan, asked, again, ...run } = startRun({ items: [first, second], to: 'someone/lehre-base' });
+
+  items.set('lehre:quiz', JSON.stringify(run));
+  github.network = 'ok';
+  await visit('old-2');
+  await go('#/quiz');
+  assert.match(text(), /Frage 1 von 2×Batch 1/);
+
+  for (const { want } of [first, second]) {
+    type('answer', want[0]);
+    submit();
+    submit();
+  }
+
+  assert.match(text(), /Quiz · Ganze Datenbank · noch 18 Wörter.*Batch 1 ist fertig2 von 2 genau/, '22, without these two and the two answered before');
+  button('Beenden').listeners.click();
+  await settle();
+});
+
 test('the example asks every word of a Lektion; what he picks there stays there', async () => {
   const before = items.get('lehre:choice');
 
@@ -234,7 +340,6 @@ test('the example asks every word of a Lektion; what he picks there stays there'
   await settle();
   await go('#/quiz/lektion/a1-1/2');
   assert.match(text(), /alle 4 Wörter der Lektion/);
-  assert.doesNotMatch(text(), /fragt sie noch nicht/);
   button('Quiz starten').listeners.click();
   // in what order is chance; the one he has not met is asked like any other
   for (let left = 4; left > 0; left -= 1) {
@@ -249,6 +354,6 @@ test('the example asks every word of a Lektion; what he picks there stays there'
   await settle();
   button('Hier! A1.2Buch').listeners.click();
   assert.equal(items.get('lehre:choice'), before);
-  assert.equal(requests.filter(one => one.method === 'PUT').length, 2, 'the two quizzes of before, none of the example');
+  assert.equal(requests.filter(one => one.method === 'PUT').length, 5, 'the quizzes of before, none of the example');
   assert.equal(field('answer'), null);
 });

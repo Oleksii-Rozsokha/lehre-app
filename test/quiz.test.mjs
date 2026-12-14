@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 import { createAnswers, memoryStorage, sendWaiting } from '../lib/answers.js';
-import { loadAnswered } from '../lib/base.js';
+import { loadAnswered, loadTaken } from '../lib/base.js';
 import { GitHubError } from '../lib/github.js';
 import { validateEvent } from '../lib/grading.js';
 import {
@@ -81,6 +81,14 @@ test('the order: after the words with no mark the others, the weakest first; wha
     keysOf(orderOf(questions, { answered: new Set(['heute']), days: [['drei', 'ohne']], random: () => 0 })),
     ['ohne', 'lern', 'fehler', 'fehler-lern', 'eins', 'zwei', 'drei', 'heute'],
   );
+});
+
+test('the order: a word that had an answer and has no mark yet stands with the missed ones, not first', () => {
+  const questions = questionsOf([entry('gefragt'), entry('eins', { mark: '✓' }), entry('fehler', { mark: '✗' }), entry('ohne')]);
+  const order = more => keysOf(orderOf(questions, { random: () => 0, ...more }));
+
+  assert.deepEqual(order({}), ['gefragt', 'ohne', 'fehler', 'eins']);
+  assert.deepEqual(order({ asked: new Set(['gefragt']) }), ['ohne', 'gefragt', 'fehler', 'eins']);
 });
 
 test('the next batch of a quiz asks what its earlier ones have not', () => {
@@ -475,7 +483,7 @@ test('the answers GitHub has: every file of every day, each read once', async ()
     'answers/2031-03-10/b-b1.jsonl': '{"key":"drei"}\nbroken\n{"nokey":1}\n',
   };
   const source = {
-    folders: async folder => (folder === 'answers' ? ['2031-03-09', '2031-03-10'] : []),
+    folders: async folder => (folder === 'answers' ? [{ name: '2031-03-09' }, { name: '2031-03-10' }] : []),
     names: async folder =>
       [...Object.keys(texts), 'answers/2031-03-09/notes.txt'].filter(name => name.startsWith(`${folder}/`)).map(name => name.split('/').at(-1)),
     text: async path => {
@@ -501,4 +509,58 @@ test('the answers GitHub has: every file of every day, each read once', async ()
     'answers/2031-03-10/c-b1.jsonl': ['vier'],
   });
   assert.deepEqual(read.slice(2), ['answers/2031-03-10/c-b1.jsonl']);
+});
+
+test('what the PC has taken in: one listing while nothing changes, and no file read twice', async () => {
+  const asked = [];
+  const texts = {
+    'taken/2031-03-09/a-b1.jsonl': '{"key":"eins"}\n',
+    'taken/2031-03-10/b-b1.jsonl': '{"key":"zwei"}\n{"key":"drei"}\n',
+  };
+  const days = () => [...new Set(Object.keys(texts).map(path => path.split('/')[1]))];
+  const source = {
+    folders: async folder => {
+      asked.push(folder);
+
+      return days().map(name => ({ name, sha: Object.keys(texts).filter(path => path.includes(name)).join() }));
+    },
+    names: async folder => {
+      asked.push(folder);
+
+      return Object.keys(texts).filter(path => path.startsWith(`${folder}/`)).map(path => path.split('/').at(-1));
+    },
+    text: async path => {
+      asked.push(path);
+
+      return texts[path];
+    },
+  };
+  const since = async (...args) => {
+    asked.length = 0;
+
+    return loadTaken(source, ...args);
+  };
+
+  const first = await since();
+
+  assert.deepEqual(first.files, { 'taken/2031-03-09/a-b1.jsonl': ['eins'], 'taken/2031-03-10/b-b1.jsonl': ['zwei', 'drei'] });
+  assert.equal(asked.length, 5, 'a new device: the folder, its two days, their two files');
+  assert.deepEqual(await since(first), first);
+  assert.deepEqual(asked, ['taken'], 'nothing changed: one request');
+
+  // a file this browser sent: the PC has moved it, its keys are known; another device's is read
+  texts['taken/2031-03-10/c-b1.jsonl'] = '{"key":"vier"}\n';
+  texts['taken/2031-03-11/d-b1.jsonl'] = '{"key":"fünf"}\n';
+
+  const third = await since(first, { 'answers/2031-03-10/c-b1.jsonl': ['vier'] });
+
+  assert.deepEqual(third.files, { ...first.files, 'taken/2031-03-10/c-b1.jsonl': ['vier'], 'taken/2031-03-11/d-b1.jsonl': ['fünf'] });
+  assert.deepEqual(asked.toSorted(), ['taken', 'taken/2031-03-10', 'taken/2031-03-11', 'taken/2031-03-11/d-b1.jsonl']);
+
+  // a day that is gone is forgotten; a source that names no sha is looked into each time
+  delete texts['taken/2031-03-09/a-b1.jsonl'];
+  assert.equal('taken/2031-03-09/a-b1.jsonl' in (await since(third)).files, false);
+  source.folders = async () => days().map(name => ({ name }));
+  await since(await since());
+  assert.equal(asked.length, 2, 'the two days again, no file');
 });

@@ -211,12 +211,14 @@ test('a mark comes from the entry; the answered words are known, those of today 
   const marks = markSource({
     answered: { 'answers/2031-04-01/x.jsonl': ['a', 'b'], 'answers/2031-04-02/y.jsonl': ['c'] },
     waiting: [{ path: 'answers/2031-04-02/z.jsonl', keys: ['d'] }],
+    taken: { 'taken/2031-03-30/v.jsonl': ['e', 'a'], 'taken/2031-04-02/w.jsonl': ['f'] },
     day: '2031-04-02',
   });
 
   assert.equal(marks.of({ mark: '✓✓' }), '✓✓');
   assert.equal(marks.isLive, false);
-  assert.deepEqual([...marks.unmarked], ['a', 'b', 'c', 'd']);
-  assert.deepEqual([...marks.today], ['c', 'd']);
+  assert.deepEqual([...marks.unmarked], ['a', 'b', 'c', 'd'], 'what the PC has taken in has its mark');
+  assert.deepEqual([...marks.asked], ['a', 'b', 'c', 'd', 'e', 'f']);
+  assert.deepEqual([...marks.today], ['c', 'd', 'f']);
   assert.equal(markSource({ day: '2031-04-02' }).unmarked.size, 0);
 });

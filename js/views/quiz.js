@@ -79,21 +79,17 @@ const scopeOf = (context, plan) => {
 };
 
 /**
- * The questions of a plan in the order they are asked, and how many of its words cannot be asked yet.
- * For the whole database the days are read from the newest back until a batch is full; a day that
+ * The questions of a plan, and what their order needs. For the whole database the days are read from the newest back until a batch is full; a day that
  * cannot be read only costs the order. null while something is on its way.
  */
 const prepare = (context, plan, scope) => {
-  const { app, base, marks } = context;
+  const { base, marks } = context;
 
   if (!scope?.words) {
     return null;
   }
 
-  // where the mark of a word that is not in his database lives is not settled: until it is, such a
-  // word is asked in the example only
-  const askable = app.settings.demo ? scope.words : scope.words.filter(word => !word.isNew);
-  const questions = questionsOf(askable);
+  const questions = questionsOf(scope.words);
   const days = [];
 
   for (const name of plan.kind === 'alle' ? base.days : []) {
@@ -110,7 +106,13 @@ const prepare = (context, plan, scope) => {
     days.push(keys instanceof Error ? [] : keys);
   }
 
-  return { questions, days, answered: marks.unmarked, notYet: scope.words.length - askable.length };
+  return {
+    questions,
+    days,
+    answered: marks.unmarked,
+    // a word of his own is never held back by this: its mark says how it stands
+    asked: new Set(scope.words.filter(word => word.isNew && marks.asked.has(word.key)).map(word => word.key)),
+  };
 };
 
 const openScreen = (context, run) => {
@@ -226,15 +228,22 @@ const planOf = ([, kind, book, n], base) =>
     alle: { kind },
   })[kind] ?? null;
 
-const lektionRow = (book, lektion, isChosen) => {
+const lektionRow = (book, lektion, isChosen, marks) => {
   const { n, title: name, words, extra } = lektion;
+  const asked = words.filter(word => word.mark !== '' || marks.asked.has(word.key)).length;
   const inside = [
     h('span', { class: 'lektion__n' }, `L${n}`),
     h(
       'span',
       { class: 'lektion__body' },
       h('span', { class: 'lektion__name', lang: 'de' }, name || `Lektion ${n}`),
-      h('span', { class: 'lektion__count' }, wordsCount(words.length)),
+      h(
+        'span',
+        { class: 'lektion__count' },
+        // two pieces, so that a narrow phone breaks the line between them and not inside one
+        h('span', { class: 'lektion__piece' }, wordsCount(words.length) + (asked ? ' ·' : '')),
+        asked ? [' ', h('span', { class: 'lektion__piece' }, `${asked === words.length ? 'alle' : asked} gefragt`)] : null,
+      ),
     ),
   ];
   const beside = [
@@ -315,7 +324,7 @@ const door = context => {
               { class: 'door__name' },
               `${chosen.book.title} · ${chosen.book.hasList ? 'alle Wörter der Lektion' : 'deine Wörter der Lektion'}`,
             ),
-            h('ul', { class: 'lektionen' }, chosen.book.lektionen.map(one => lektionRow(chosen.book, one, one.n === chosen.n))),
+            h('ul', { class: 'lektionen' }, chosen.book.lektionen.map(one => lektionRow(chosen.book, one, one.n === chosen.n, marks))),
           )
         : null,
       h(
@@ -381,9 +390,6 @@ const wordList = (context, plan) => {
                 : 'Hier ist gerade kein Wort, das das Quiz fragen kann.',
             )
           : null,
-        ready?.notYet
-          ? h('p', { class: 'onhero' }, `${wordsCount(ready.notYet)} der Lektion ${ready.notYet === 1 ? 'ist' : 'sind'} noch nicht in deiner Datenbank; das Quiz fragt sie noch nicht.`)
-          : null,
       ),
       !ready || count ? startButton(context, plan, ready, 'Quiz starten') : null,
     ),
@@ -409,9 +415,18 @@ const wordList = (context, plan) => {
   ];
 };
 
-/** «neu → ✓», «✓✓ · ohne Änderung»: only when a mark moves with the answer (lib/mark-source.js). */
+/**
+ * «neu → ✓», «✓✓ · ohne Änderung»: only when a mark moves with the answer (lib/mark-source.js). Until
+ * then a word with no entry in his database has nowhere to show its mark, and the page says so.
+ */
 const changeOf = (item, { words, marks }) => {
-  const now = marks.isLive ? words.find(word => word.key === item.key)?.mark : undefined;
+  const entry = words.find(word => word.key === item.key);
+
+  if (!marks.isLive) {
+    return entry ? null : 'Note folgt';
+  }
+
+  const now = entry?.mark;
 
   return now === undefined ? null : now === item.mark ? `${now || 'neu'} · ohne Änderung` : `${item.mark || 'neu'} → ${now}`;
 };

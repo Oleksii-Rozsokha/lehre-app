@@ -121,7 +121,7 @@ const load = async () => {
   render();
 
   try {
-    const base = await loadBase(app.source, app.base?.answered);
+    const base = await loadBase(app.source, app.base);
 
     if (run !== app.run) {
       return;
@@ -393,6 +393,7 @@ function render() {
   const picked = app.settings.demo ? app.memo.exampleChoice : choice;
   const marks = markSource({
     answered: { ...app.base?.answered, ...Object.fromEntries(app.memo.sent) },
+    taken: app.base?.taken?.files,
     waiting: kept.waiting(target()),
     day: localDay(new Date()),
   });

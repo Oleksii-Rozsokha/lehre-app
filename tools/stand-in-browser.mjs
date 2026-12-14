@@ -155,7 +155,10 @@ export const openBrowser = () => {
       }
     }
 
-    return [...names].map(([name, type]) => ({ name, type }));
+    // a folder's sha changes with its files, as git's does
+    const shaOf = name => [...files.keys()].filter(one => one.startsWith(`${folder}/${name}/`)).sort().join();
+
+    return [...names].map(([name, type]) => ({ name, type, sha: type === 'dir' ? shaOf(name) : 'sha' }));
   };
 
   const serve = (url, options) => {
