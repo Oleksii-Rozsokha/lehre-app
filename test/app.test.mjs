@@ -150,6 +150,25 @@ test('grammar: a book with no grammar says so; «Extra» stands beside the books
   await go('#/woerter');
 });
 
+test('grammar: an address of a text that is not there says so, and shows no other one in its place', async () => {
+  const before = requests.length;
+
+  for (const address of ['gone.md', 'gone.md/1']) {
+    await go(`#/grammatik/${address}`);
+    assert.match(textOf(main), /„gone\.md“ gibt es hier nicht\./, address);
+    assert.equal(withClass('topic').length + withClass('prose').length, 0, address);
+    assert.ok(shelves().every(one => !one.endsWith('*')), address);
+  }
+
+  assert.equal(requests.length, before, 'nothing is asked for');
+  // the books stand there all the same: one tap leads on
+  withClass('book')[0].listeners.click();
+  await settle();
+  assert.equal(globalThis.location.hash, '#/grammatik');
+  assert.ok(withClass('topic').length > 0);
+  await go('#/woerter');
+});
+
 test('grammar: with no book in the course the shelves stand alone, the highest level open', async () => {
   files.set('vocabulary.json', '[]');
   files.set('lektion.json', '{"v":1,"words":{}}');
