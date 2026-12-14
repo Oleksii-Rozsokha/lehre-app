@@ -186,7 +186,7 @@ const startButton = (context, plan, ready, label, before = null) =>
   );
 
 /** Where his answers are: on their way, waiting (and why), or with GitHub (`isOver`: after a quiz). */
-const sendingState = ({ app, actions, answers, to }, isOver = false) => {
+const sendingState = ({ app, actions, answers, marks, to }, isOver = false) => {
   const count = answers.waiting(to).reduce((sum, file) => sum + file.keys.length, 0);
 
   if (app.settings.demo) {
@@ -195,7 +195,11 @@ const sendingState = ({ app, actions, answers, to }, isOver = false) => {
 
   if (!count) {
     return isOver
-      ? h('p', { class: 'small', role: 'status' }, 'Gesendet. Die Noten stehen hier, wenn der Chat die Antworten eingelesen hat.')
+      ? h(
+          'p',
+          { class: 'small', role: 'status' },
+          marks.isLive ? 'Gesendet.' : 'Gesendet. Die Noten stehen hier, wenn der Chat die Antworten eingelesen hat.',
+        )
       : null;
   }
 
@@ -409,7 +413,7 @@ const wordList = (context, plan) => {
                 { class: 'asked__one' },
                 h('span', { class: 'asked__n' }, String(index + 1)),
                 h('span', { class: 'asked__uk', lang: 'uk' }, prompts.get(word.key) ?? word.uk),
-                word.isNew ? h('span', { class: 'mark mark--unmet' }, 'neu') : null,
+                word.isNew && !word.mark ? h('span', { class: 'mark mark--unmet' }, 'neu') : null,
               ),
             ),
           ),
@@ -419,19 +423,26 @@ const wordList = (context, plan) => {
 };
 
 /**
- * «neu → ✓», «✓✓ · ohne Änderung»: only when a mark moves with the answer (lib/mark-source.js). Until
- * then a word with no entry in his database has nowhere to show its mark, and the page says so.
+ * «neu → ✓», «✓✓ · ohne Änderung»: where a mark moves with the answer (lib/mark-source.js). In the older
+ * form of the base a word with no entry in his database has nowhere to show its mark, and the page says so.
  */
-const changeOf = (item, { words, marks }) => {
-  const entry = words.find(word => word.key === item.key);
-
+const changeOf = ({ line }, item, { again = [] }, { base, marks }) => {
   if (!marks.isLive) {
-    return entry ? null : 'Note folgt';
+    return base.words.some(word => word.key === item.key) ? null : 'Note folgt';
   }
 
-  const now = entry?.mark;
+  if (marks.waiting.has(item.key)) {
+    return 'wartet auf den PC';
+  }
 
-  return now === undefined ? null : now === item.mark ? `${now || 'neu'} · ohne Änderung` : `${item.mark || 'neu'} → ${now}`;
+  // the chat has not judged the sentence yet; after an earlier answer of the day there is nothing to judge
+  if (gradeOf(line, base.grading).verdict === 'chat' && !again.includes(item.key)) {
+    return 'Note folgt';
+  }
+
+  const now = marks.of(item);
+
+  return now === item.mark ? `${now || 'neu'} · ohne Änderung` : `${item.mark || 'neu'} → ${now}`;
 };
 
 const resultRow = ({ line }, item, grading, change) => {
@@ -522,7 +533,7 @@ const result = context => {
     h(
       'section',
       { class: 'tile', 'aria-label': 'Deine Antworten' },
-      h('ol', { class: 'words drag-y', tabindex: '0' }, run.answers.map((answer, index) => resultRow(answer, run.items[index], base.grading, changeOf(run.items[index], { words: base.words, marks: context.marks })))),
+      h('ol', { class: 'words drag-y', tabindex: '0' }, run.answers.map((answer, index) => resultRow(answer, run.items[index], base.grading, changeOf(answer, run.items[index], run, context)))),
     ),
   ];
 };
@@ -536,7 +547,7 @@ export const quizView = context => {
       title(),
       problemTile(
         'Das Quiz kann nicht bewerten',
-        'In der Datenbank fehlen die Regeln für die Bewertung (grading.json), oder sie sind nicht lesbar.',
+        'In der Datenbank fehlen die Regeln für die Bewertung, oder sie sind nicht lesbar.',
         base.gradingProblem,
       ),
     ];

@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 import { createAnswers, memoryStorage, sendWaiting } from '../lib/answers.js';
-import { loadAnswered, loadTaken } from '../lib/base.js';
 import { GitHubError } from '../lib/github.js';
 import { validateEvent } from '../lib/grading.js';
 import {
@@ -24,7 +23,7 @@ import {
   startRun,
 } from '../lib/quiz.js';
 
-const grading = JSON.parse(fs.readFileSync(new URL('../demo/grading.json', import.meta.url), 'utf8'));
+const grading = JSON.parse(fs.readFileSync(new URL('../demo/grading/2001-01-01.json', import.meta.url), 'utf8'));
 const entry = (key, rest = {}) => ({ key, de: key, uk: `про ${key}`, note: '', mark: '', group: 'verb', section: '', ...rest });
 const names = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => `wort${from + index}`);
 const keysOf = items => items.map(item => item.key);
@@ -409,6 +408,67 @@ test('sending: one file after another; each leaves the browser only when GitHub 
   assert.equal(sent.length, 2);
 });
 
+test('sent: kept beside until a listing names it, for a day at most, each repository for itself', async () => {
+  const real = Date.now;
+  const items = new Map();
+  const storage = { getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, value), removeItem: key => items.delete(key) };
+  const day = 24 * 60 * 60 * 1000;
+  let clock = 1000;
+
+  Date.now = () => clock;
+
+  try {
+    const answers = createAnswers(storage);
+    const runs = [1, 2].map(batch => answered([entry('eins')], 1, { batch }));
+    const [one, two] = runs.map(run => filesOf(run)[0]);
+    const other = answered([entry('drei')], 1, { to: 'c/d', batch: 3 });
+    const pathsOf = list => list.map(file => file.path);
+
+    [...runs, other].forEach(answers.finishRun);
+    answers.settle(one.path);
+    // the same batch ended in another tab too, and sent once more
+    answers.finishRun(runs[0]);
+    answers.settle(one.path);
+    clock += 1000;
+    answers.settle(two.path);
+    answers.settle(filesOf(other)[0].path);
+    assert.deepEqual(answers.waiting('a/b'), []);
+    assert.deepEqual(pathsOf(answers.sent('a/b')), [one.path, two.path]);
+    assert.equal(answers.sent('a/b')[0].text, one.text);
+    assert.equal(answers.countAll(), 0, 'nothing of it is unsent');
+    assert.deepEqual(pathsOf(createAnswers(storage).sent('a/b')), [one.path, two.path], 'the next visit');
+
+    answers.forgetSent('a/b', path => path !== one.path);
+    assert.deepEqual(pathsOf(answers.sent('a/b')), [one.path]);
+    answers.forgetSent('a/b', () => false);
+    assert.deepEqual(pathsOf(answers.sent('a/b')), [one.path]);
+    assert.equal(answers.sent('c/d').length, 1, 'a listing of one repository says nothing of another');
+
+    clock = 1000 + day;
+    answers.forgetSent('a/b', () => false);
+    assert.deepEqual([answers.sent('a/b').length, answers.sent('c/d').length], [0, 1], 'a day with no listing that names it');
+    answers.forgetSent();
+    assert.equal(items.has('lehre:sent'), false);
+
+    // a browser that refuses now: what was sent moves into this visit's memory with the rest
+    const full = createAnswers({ ...storage, setItem: (key, value) => {
+      if (key === 'lehre:quiz') {
+        throw new Error('QuotaExceededError');
+      }
+
+      items.set(key, value);
+    } });
+
+    full.finishRun(runs[0]);
+    full.settle(one.path);
+    full.saveRun(answered([entry('vier'), entry('fünf')], 1));
+    assert.equal(full.isKept(), false);
+    assert.deepEqual(pathsOf(full.sent('a/b')), [one.path]);
+  } finally {
+    Date.now = real;
+  }
+});
+
 test('sending: a create refused with 422 is looked into: the same text there has arrived, anything else has not', async () => {
   const answers = createAnswers(memoryStorage());
   const refusal = new GitHubError('exists', 'Validation Failed');
@@ -474,93 +534,4 @@ test('sending: a create refused with 422 is looked into: the same text there has
     assert.equal(await sendWaiting({ source: { create: async () => { throw error; } }, answers, to: 'a/b' }), error);
     assert.equal(answers.waiting('a/b').length, 1);
   }
-});
-
-test('the answers GitHub has: every file of every day, each read once', async () => {
-  const read = [];
-  const texts = {
-    'answers/2031-03-09/a-b1.jsonl': '{"key":"eins"}\n{"key":"zwei"}\n',
-    'answers/2031-03-10/b-b1.jsonl': '{"key":"drei"}\nbroken\n{"nokey":1}\n',
-  };
-  const source = {
-    folders: async folder => (folder === 'answers' ? [{ name: '2031-03-09' }, { name: '2031-03-10' }] : []),
-    names: async folder =>
-      [...Object.keys(texts), 'answers/2031-03-09/notes.txt'].filter(name => name.startsWith(`${folder}/`)).map(name => name.split('/').at(-1)),
-    text: async path => {
-      read.push(path);
-
-      if (!(path in texts)) {
-        throw new GitHubError('missing', path);
-      }
-
-      return texts[path];
-    },
-  };
-  const first = await loadAnswered(source);
-
-  assert.deepEqual(first, { 'answers/2031-03-09/a-b1.jsonl': ['eins', 'zwei'], 'answers/2031-03-10/b-b1.jsonl': ['drei'] });
-  assert.equal(read.length, 2);
-
-  // the next load reads only what is new, and forgets what the PC has taken
-  delete texts['answers/2031-03-09/a-b1.jsonl'];
-  texts['answers/2031-03-10/c-b1.jsonl'] = '{"key":"vier"}\n';
-  assert.deepEqual(await loadAnswered(source, first), {
-    'answers/2031-03-10/b-b1.jsonl': ['drei'],
-    'answers/2031-03-10/c-b1.jsonl': ['vier'],
-  });
-  assert.deepEqual(read.slice(2), ['answers/2031-03-10/c-b1.jsonl']);
-});
-
-test('what the PC has taken in: one listing while nothing changes, and no file read twice', async () => {
-  const asked = [];
-  const texts = {
-    'taken/2031-03-09/a-b1.jsonl': '{"key":"eins"}\n',
-    'taken/2031-03-10/b-b1.jsonl': '{"key":"zwei"}\n{"key":"drei"}\n',
-  };
-  const days = () => [...new Set(Object.keys(texts).map(path => path.split('/')[1]))];
-  const source = {
-    folders: async folder => {
-      asked.push(folder);
-
-      return days().map(name => ({ name, sha: Object.keys(texts).filter(path => path.includes(name)).join() }));
-    },
-    names: async folder => {
-      asked.push(folder);
-
-      return Object.keys(texts).filter(path => path.startsWith(`${folder}/`)).map(path => path.split('/').at(-1));
-    },
-    text: async path => {
-      asked.push(path);
-
-      return texts[path];
-    },
-  };
-  const since = async (...args) => {
-    asked.length = 0;
-
-    return loadTaken(source, ...args);
-  };
-
-  const first = await since();
-
-  assert.deepEqual(first.files, { 'taken/2031-03-09/a-b1.jsonl': ['eins'], 'taken/2031-03-10/b-b1.jsonl': ['zwei', 'drei'] });
-  assert.equal(asked.length, 5, 'a new device: the folder, its two days, their two files');
-  assert.deepEqual(await since(first), first);
-  assert.deepEqual(asked, ['taken'], 'nothing changed: one request');
-
-  // a file this browser sent: the PC has moved it, its keys are known; another device's is read
-  texts['taken/2031-03-10/c-b1.jsonl'] = '{"key":"vier"}\n';
-  texts['taken/2031-03-11/d-b1.jsonl'] = '{"key":"fünf"}\n';
-
-  const third = await since(first, { 'answers/2031-03-10/c-b1.jsonl': ['vier'] });
-
-  assert.deepEqual(third.files, { ...first.files, 'taken/2031-03-10/c-b1.jsonl': ['vier'], 'taken/2031-03-11/d-b1.jsonl': ['fünf'] });
-  assert.deepEqual(asked.toSorted(), ['taken', 'taken/2031-03-10', 'taken/2031-03-11', 'taken/2031-03-11/d-b1.jsonl']);
-
-  // a day that is gone is forgotten; a source that names no sha is looked into each time
-  delete texts['taken/2031-03-09/a-b1.jsonl'];
-  assert.equal('taken/2031-03-09/a-b1.jsonl' in (await since(third)).files, false);
-  source.folders = async () => days().map(name => ({ name }));
-  await since(await since());
-  assert.equal(asked.length, 2, 'the two days again, no file');
 });

@@ -348,6 +348,7 @@ test('× ends the batch: what is answered is written down, the rest stays in the
 });
 
 test('a key that may not write: the answers wait and the reason is said; «Schlüssel löschen» keeps them', async () => {
+  assert.equal(items.has('lehre:sent'), true, 'the quiz before this one');
   github.writing = 403;
   await start();
   pass();
@@ -363,6 +364,7 @@ test('a key that may not write: the answers wait and the reason is said; «Schl�
   assert.match(status(), /Noch nicht gesendete Antworten: 1\./);
   assert.equal(items.has('lehre:token'), false);
   assert.equal(kept('lehre:answers').length, 1);
+  assert.equal(items.has('lehre:sent'), false, 'what GitHub has, words of his all the same, goes with the key');
 
   // another repository does not get them; its own does, whatever the case of the name he types
   github.writing = 'ok';
@@ -434,7 +436,7 @@ test('an answer to an older load that comes after a newer one changes nothing', 
 
     await arrive();
     assert.match(status(), /Verbunden · 21 Wörter geladen\./, `the older load, ${network}`);
-    assert.equal(kept('lehre:base').base.words.length, 21);
+    assert.equal(JSON.parse(kept('lehre:base').files['vocabulary.json'].text).length, 21);
   }
 });
 
@@ -463,7 +465,10 @@ test('a quiz sent while the base is being read: its words do not come back with 
   assert.equal(count(), before - 1);
 
   // the PC takes it in without a mark (a slip): the next reading brings the word back
-  files.delete(puts().at(-1).name);
+  const { name } = puts().at(-1);
+
+  files.set(name.replace('answers/', 'taken/'), files.get(name));
+  files.delete(name);
   await back();
   assert.equal(count(), before);
 });
@@ -492,7 +497,7 @@ test('another account while answers are on their way: they arrive, and the new o
   await arrive();
   assert.match(puts().at(-1).url, /\/lehre-other\/contents\/answers\/2031-04-03\/x\.jsonl$/);
   assert.equal(items.has('lehre:answers'), false);
-  assert.equal(mine.name in kept('lehre:base').base.answered, false, 'the old account\'s file is not noted under the new one');
+  assert.equal(mine.name in kept('lehre:base').files, false, 'the old account\'s file is not noted under the new one');
   await save('lehre-base');
 });
 
