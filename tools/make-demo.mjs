@@ -189,6 +189,20 @@ Das ist kein Krapfel.
 Це не крапфель.
 `;
 
+const extra = `# Поза книжками (вигадана чернетка)
+
+Те, чого немає в жодній книжці прикладу.
+
+---
+
+## zwischunter — між і під
+
+**Правило:** після **zwischunter** стоїть **dem**.
+
+Das Krapfel liegt zwischunter dem Flurb.
+Крапфель лежить поміж-під флурбом.
+`;
+
 const write = (name, value) => {
   const file = path.join(demo, name);
 
@@ -209,7 +223,8 @@ for (const [name, keys] of Object.entries(days)) {
 }
 
 write('grammar/index.json', ['a2-1.md']);
-write('grammar-draft/index.json', ['a1-1.md']);
+write('grammar-draft/index.json', ['a1-1.md', 'outside-books.md']);
 write('grammar-draft/a1-1.md', draft);
+write('grammar-draft/outside-books.md', extra);
 write('grammar/a2-1.md', grammar);
 console.log(`demo: ${vocabulary.length} words, ${instructions.length} instructions, ${Object.keys(days).length} days`);

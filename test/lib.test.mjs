@@ -430,7 +430,7 @@ test('base: the example base loads whole through a folder source', async () => {
   assert.equal(base.instructions.length, 2);
   assert.deepEqual(base.days, ['2031-03-16.json', '2031-03-12.json', '2031-03-09.json']);
   assert.deepEqual(base.grammar, ['a2-1.md']);
-  assert.deepEqual(base.grammarDraft, ['a1-1.md']);
+  assert.deepEqual(base.grammarDraft, ['a1-1.md', 'outside-books.md']);
   assert.match(await loadGrammar(source, 'a1-1.md', true), /вигадана чернетка/);
   assert.deepEqual(base.lektion.words.plimmen, ['A1.1 L1']);
   assert.deepEqual((await loadDay(source, '2031-03-12.json')).slice(0, 2), ['ausfrötzen', 'öftig']);
@@ -510,29 +510,25 @@ test('books: the shelves in his order, each with its name; a checked book hides 
   assert.deepEqual(
     bookShelves(['a2-1.md', 'zz.md'], ['outside-books.md', 'a1-2.md', 'a2-1.md', 'b1-1.md', 'a1-1.md', 'aa.md']),
     [
-      { name: 'a1-1.md', label: 'A1.1', draft: true },
-      { name: 'a1-2.md', label: 'A1.2', draft: true },
-      { name: 'a2-1.md', label: 'A2.1', draft: false },
-      { name: 'b1-1.md', label: 'B1.1', draft: true },
-      { name: 'outside-books.md', label: 'Extra', draft: true },
-      { name: 'aa.md', label: 'aa', draft: true },
-      { name: 'zz.md', label: 'zz', draft: false },
+      { name: 'a1-1.md', label: 'A1.1', book: 'a1-1', draft: true },
+      { name: 'a1-2.md', label: 'A1.2', book: 'a1-2', draft: true },
+      { name: 'a2-1.md', label: 'A2.1', book: 'a2-1', draft: false },
+      { name: 'b1-1.md', label: 'B1.1', book: 'b1-1', draft: true },
+      { name: 'outside-books.md', label: 'Extra', book: null, draft: true },
+      { name: 'aa.md', label: 'aa', book: null, draft: true },
+      { name: 'zz.md', label: 'zz', book: null, draft: false },
     ],
   );
-  assert.deepEqual(bookShelves(['a2-1.md']), [{ name: 'a2-1.md', label: 'A2.1', draft: false }]);
+  assert.deepEqual(bookShelves(['A2-1.md']), [{ name: 'A2-1.md', label: 'A2.1', book: 'a2-1', draft: false }], 'the course names its books small');
   assert.deepEqual(bookShelves([], []), []);
 });
 
-test('books: the shelf he opened last opens again; before any, the book of the highest level', () => {
-  const shelves = bookShelves(['a2-1.md'], ['a1-1.md', 'a1-2.md', 'outside-books.md', 'notes.md']);
-  const opens = last => defaultShelf(shelves, last)?.name;
+test('books: with no choice the book of the highest level opens, not the first shelf, not Extra', () => {
+  const opens = (checked, drafts) => defaultShelf(bookShelves(checked, drafts))?.name ?? null;
 
-  assert.equal(opens(''), 'a2-1.md', 'not the first shelf, not Extra, not a file of another name');
-  assert.equal(opens('a1-2.md'), 'a1-2.md');
-  assert.equal(opens('outside-books.md'), 'outside-books.md');
-  assert.equal(opens('gone.md'), 'a2-1.md', 'a book that is no longer there');
-  assert.equal(defaultShelf(bookShelves([], ['outside-books.md', 'notes.md']), '')?.name, 'outside-books.md');
-  assert.equal(defaultShelf([], 'a2-1.md'), null);
+  assert.equal(opens(['a2-1.md'], ['a1-1.md', 'a1-2.md', 'outside-books.md', 'notes.md']), 'a2-1.md');
+  assert.equal(opens([], ['outside-books.md', 'notes.md']), 'outside-books.md');
+  assert.equal(opens([], []), null);
 });
 
 test('base: a GitHub source reads through the client and lists files only', async () => {

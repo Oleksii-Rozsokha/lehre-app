@@ -43,10 +43,10 @@ const storage = (() => {
   }
 })();
 
-/** level, book, Lektion: one choice for the Wörterbuch and the Quiz, kept in this browser */
+/** level, book, Lektion: one choice for the Wörterbuch, the Quiz and the Grammatik, kept in this browser */
 const choice = createChoice(storage);
 
-/** a German voice of this device, if it has one */
+/** a German voice of this device, or why there is none */
 const speech = createSpeech(window.speechSynthesis, () => render());
 
 const freshMemo = () => ({
@@ -249,10 +249,6 @@ const actions = {
         (unsent ? ` Noch nicht gesendete Antworten: ${unsent}. Sie bleiben hier und gehen los, wenn du wieder einen Schlüssel einträgst.` : '');
     connect();
   },
-  rememberBook: name => {
-    writeSettings({ grammarBook: name });
-    app.settings = { ...app.settings, grammarBook: name };
-  },
   setTheme: theme => {
     writeSettings({ theme });
     app.settings = { ...app.settings, theme };
@@ -343,7 +339,15 @@ const shelfOf = (base, marked, kept) => {
             // from his whole database back to the books
             memo.words.mine = null;
             memo.isLevelFresh = true;
-            render();
+
+            const [screen, book] = routeOf();
+
+            // the address still names a book of the level he has left
+            if (screen === 'grammatik' && book) {
+              location.hash = '#/grammatik';
+            } else {
+              render();
+            }
           },
         });
 
@@ -495,6 +499,8 @@ document.addEventListener('visibilitychange', () => {
   }
 
   send();
+  // a voice may have been loaded meanwhile, in the device's own settings
+  speech.look();
 
   if (app.source && !app.settings.demo && app.status !== 'loading' && Date.now() - app.loadedAt > OLD_MS) {
     load();

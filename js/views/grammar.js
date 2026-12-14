@@ -1,8 +1,10 @@
-// «Grammatik»: the books of the base (grammar/<book>.md), a book's topics, one topic on its page.
+// «Grammatik»: the level card and the books, as in the Wörterbuch; a book's topics (grammar/<book>.md of
+// the base), one topic on its page.
 
 import { loadGrammar } from '../../lib/base.js';
 import { bookShelves, defaultShelf } from '../../lib/books.js';
 import { parseMarkdown, topicsOf } from '../../lib/markdown.js';
+import { bookRow } from '../picker.js';
 import { errorTile, h } from '../ui.js';
 
 /** The mark of a book nobody has checked yet: on its shelf and on each of its pages. */
@@ -68,7 +70,19 @@ const read = text => {
   };
 };
 
-export const grammarView = ({ app, actions, base, source, route, rerender, memo }) => {
+const MAIN = '#/grammatik';
+const linkOf = (name, number) => [MAIN, encodeURIComponent(name), number].filter(Boolean).join('/');
+
+/** Opens a page of the grammar; the one that is open already is only drawn anew. */
+const open = (hash, rerender) => {
+  if (location.hash === hash) {
+    rerender();
+  } else {
+    location.hash = hash;
+  }
+};
+
+export const grammarView = ({ base, choice, source, route, rerender, memo, shelf: course }) => {
   const head = h('h1', { class: 'title' }, 'Grammatik');
 
   // a copy of the base kept before drafts existed has no list of them
@@ -78,31 +92,58 @@ export const grammarView = ({ app, actions, base, source, route, rerender, memo 
     return [head, h('section', { class: 'tile' }, h('p', { class: 'muted' }, 'Noch keine Grammatik in der Datenbank.'))];
   }
 
-  const asked = shelves.find(one => one.name === route[1]);
-  const shelf = asked ?? defaultShelf(shelves, app.settings.grammarBook);
-  const { name } = shelf;
+  const books = course.levels.flatMap(one => one.books);
+  const ofBook = book => shelves.find(one => one.book === book.id) ?? null;
+  const asked = shelves.find(one => one.name === route[1]) ?? null;
+  const askedBook = asked && books.find(one => one.id === asked.book);
 
-  // the shelf he opens is the one that opens next time
-  if (asked && asked.name !== app.settings.grammarBook) {
-    actions.rememberBook(asked.name);
+  // a link to a book is a choice like a tap on it
+  if (askedBook && choice.of(course.levels).book !== askedBook) {
+    choice.pickBook(askedBook);
   }
-  const books = h(
-    'div',
-    { class: 'chips', 'aria-label': 'Buch' },
-    shelves.map(one =>
-      h(
-        'a',
-        {
-          class: `chip${one.name === name ? ' chip--on' : ''}`,
-          href: `#/grammatik/${encodeURIComponent(one.name)}`,
-          'aria-current': one.name === name ? 'true' : null,
-        },
-        one.label,
-        // short on the chip; the whole mark stands under the row and on each of the book's pages
-        one.draft ? h('span', { class: 'badge' }, 'Entwurf') : null,
-      ),
-    ),
-  );
+
+  const chosen = choice.of(course.levels);
+  /** the address names a text that is not there: an old link, or one mistyped */
+  const isGone = Boolean(route[1]) && !asked;
+  /** what the address names, else the chosen book's; null = that book has no grammar yet, or the text is not there */
+  const shelf = isGone ? null : (asked ?? (chosen ? ofBook(chosen.book) : defaultShelf(shelves)));
+  const top = [
+    head,
+    chosen ? course.card.node : null,
+    bookRow({
+      shelf: course.levels.find(one => one.level === chosen?.level) ?? { books: [] },
+      // «Extra» open, or a text that is not there: no book of the level is
+      book: route[1] && !askedBook ? null : chosen?.book,
+      current: course.current,
+      isFresh: memo.isLevelFresh,
+      onPick: book => {
+        choice.pickBook(book);
+        open(MAIN, rerender);
+      },
+      noteOf: book => {
+        const found = ofBook(book);
+
+        return found ? (found.draft ? 'Entwurf' : null) : 'noch keine Grammatik';
+      },
+      // what no book of the course holds: «Extra», a text of another name
+      more: shelves
+        .filter(one => !books.some(book => book.id === one.book))
+        .map(one => ({
+          title: one.label,
+          sub: one.draft ? 'Entwurf' : 'Nicht aus den Büchern',
+          isOn: one === shelf,
+          onPick: () => open(linkOf(one.name), rerender),
+        })),
+    }),
+  ];
+
+  if (!shelf) {
+    const why = isGone ? `„${route[1]}“ gibt es hier nicht.` : `Zu ${chosen.book.title} gibt es noch keine Grammatik.`;
+
+    return [...top, h('section', { class: 'tile' }, h('p', { class: 'muted' }, why))];
+  }
+
+  const { name } = shelf;
   // a draft and the checked book that takes its place have one name, but they are two texts
   const textKey = `${shelf.draft ? 'draft' : 'checked'}/${name}`;
   const kept = memo.grammar.get(textKey);
@@ -113,35 +154,33 @@ export const grammarView = ({ app, actions, base, source, route, rerender, memo 
       .catch(error => memo.grammar.set(textKey, error))
       .then(rerender);
 
-    return [head, books, h('section', { class: 'tile' }, h('p', { class: 'muted' }, 'Lade …'))];
+    return [...top, h('section', { class: 'tile' }, h('p', { class: 'muted' }, 'Lade …'))];
   }
 
   if (kept instanceof Error) {
-    return [head, books, errorTile(kept, { onRetry: () => (memo.grammar.delete(textKey), rerender()) })];
+    return [...top, errorTile(kept, { onRetry: () => (memo.grammar.delete(textKey), rerender()) })];
   }
 
   const at = Number(route[2]);
   const topic = kept.topics[at - 1];
-  const link = number => `#/grammatik/${encodeURIComponent(name)}/${number}`;
 
   if (topic) {
     return [
-      h('a', { class: 'chip', href: `#/grammatik/${encodeURIComponent(name)}` }, `‹ ${shelf.label} · alle Themen`),
+      h('a', { class: 'chip', href: linkOf(name) }, `‹ ${shelf.label} · alle Themen`),
       h('h1', { class: 'title', lang: 'uk' }, topic.title),
       shelf.draft ? h('p', {}, draftBadge()) : null,
       h('article', { class: 'tile prose', lang: 'uk' }, topic.blocks.map(blockNode)),
       h(
         'div',
         { class: 'row' },
-        at > 1 ? h('a', { class: 'btn btn--ghost', href: link(at - 1) }, '‹ Zurück') : null,
-        at < kept.topics.length ? h('a', { class: 'btn', href: link(at + 1) }, 'Weiter ›') : null,
+        at > 1 ? h('a', { class: 'btn btn--ghost', href: linkOf(name, at - 1) }, '‹ Zurück') : null,
+        at < kept.topics.length ? h('a', { class: 'btn', href: linkOf(name, at + 1) }, 'Weiter ›') : null,
       ),
     ];
   }
 
   return [
-    head,
-    books,
+    ...top,
     shelf.draft
       ? h('p', { class: 'row' }, draftBadge(), h('span', { class: 'muted small' }, 'Hier können noch Fehler sein.'))
       : null,
@@ -160,7 +199,7 @@ export const grammarView = ({ app, actions, base, source, route, rerender, memo 
         ? kept.topics.map((one, index) =>
             h(
               'a',
-              { class: 'topic', href: link(index + 1), lang: 'uk' },
+              { class: 'topic', href: linkOf(name, index + 1), lang: 'uk' },
               h('span', { class: 'topic__number' }, String(index + 1)),
               h('span', {}, one.title),
             ),

@@ -5,6 +5,7 @@ import { loadDay } from '../../lib/base.js';
 import { BATCH_SIZE, askedOf, countsOf, gradeOf, isFilled, leftOf, orderOf, questionsOf, startRun } from '../../lib/quiz.js';
 import { dayLabel, ofDay } from '../../lib/words.js';
 import { bookRow } from '../picker.js';
+import { soundLine } from '../sound.js';
 import { errorTile, h, problemTile } from '../ui.js';
 import { VERDICTS, questionScreen } from './question.js';
 
@@ -393,6 +394,8 @@ const wordList = (context, plan) => {
       ),
       !ready || count ? startButton(context, plan, ready, 'Quiz starten') : null,
     ),
+    // said once before the questions, not under each of them
+    count ? soundLine(context.speech) : null,
     scope.words
       ? h(
           'section',

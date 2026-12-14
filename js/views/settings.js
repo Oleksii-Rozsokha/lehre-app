@@ -2,6 +2,7 @@
 // base, and the way to take the key out of this browser.
 
 import { parseRepo } from '../../lib/github.js';
+import { soundTile } from '../sound.js';
 import { errorTile, h } from '../ui.js';
 
 /** the «delete the key» block asks twice; the second step shows only after the first tap */
@@ -13,7 +14,7 @@ let asking = false;
 const draft = {};
 let showing = false;
 
-export const settingsView = ({ app, actions, rerender }) => {
+export const settingsView = ({ app, actions, rerender, speech }) => {
   const { settings } = app;
   const field = (id, label, value, extra = {}) => {
     const input = h('input', {
@@ -123,6 +124,7 @@ export const settingsView = ({ app, actions, rerender }) => {
         themePart('dark', 'Dunkel'),
       ),
     ),
+    soundTile(speech),
     h(
       'section',
       { class: 'tile' },
