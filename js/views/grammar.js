@@ -103,15 +103,17 @@ export const grammarView = ({ base, choice, source, route, rerender, memo, shelf
   }
 
   const chosen = choice.of(course.levels);
-  /** what the address names, else the chosen book's; null = that book has no grammar yet */
-  const shelf = asked ?? (chosen ? ofBook(chosen.book) : defaultShelf(shelves));
+  /** the address names a text that is not there: an old link, or one mistyped */
+  const isGone = Boolean(route[1]) && !asked;
+  /** what the address names, else the chosen book's; null = that book has no grammar yet, or the text is not there */
+  const shelf = isGone ? null : (asked ?? (chosen ? ofBook(chosen.book) : defaultShelf(shelves)));
   const top = [
     head,
     chosen ? course.card.node : null,
     bookRow({
       shelf: course.levels.find(one => one.level === chosen?.level) ?? { books: [] },
-      // «Extra» open: no book of the level is
-      book: asked && !askedBook ? null : chosen?.book,
+      // «Extra» open, or a text that is not there: no book of the level is
+      book: route[1] && !askedBook ? null : chosen?.book,
       current: course.current,
       isFresh: memo.isLevelFresh,
       onPick: book => {
@@ -136,7 +138,9 @@ export const grammarView = ({ base, choice, source, route, rerender, memo, shelf
   ];
 
   if (!shelf) {
-    return [...top, h('section', { class: 'tile' }, h('p', { class: 'muted' }, `Zu ${chosen.book.title} gibt es noch keine Grammatik.`))];
+    const why = isGone ? `„${route[1]}“ gibt es hier nicht.` : `Zu ${chosen.book.title} gibt es noch keine Grammatik.`;
+
+    return [...top, h('section', { class: 'tile' }, h('p', { class: 'muted' }, why))];
   }
 
   const { name } = shelf;

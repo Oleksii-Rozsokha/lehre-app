@@ -137,6 +137,8 @@ test('what the device can do: each state, and no verdict before the last look', 
     [[], 'empty'],
     [[voice('en-GB')], 'none'],
     [[voice('en-GB'), voice('de-DE', false)], 'net'],
+    [[voice('en-GB'), { lang: 'de-DE', name: 'x' }], 'unsure'],
+    [[{ lang: 'de-DE', name: 'x' }, voice('de-AT', false)], 'net'],
   ]) {
     assert.equal(states(voices, 3000), 'waiting', state);
     assert.equal(states(voices, 3300), state);
@@ -266,6 +268,55 @@ test('a press that nobody hears is said under the word; the next word that is he
   engine.end();
   assert.deepEqual([isOn(), note(), speech.problem()], [false, '', null]);
   assert.doesNotMatch(textOf(soundTile(speech)), /Beim letzten Wort/);
+});
+
+test('an end with no beginning: of an engine that never spoke it is silence, of one that did speak it is the end', () => {
+  for (const isAtOnce of [true, false]) {
+    const engine = engineOf([voice('de-DE')], { isDeaf: true });
+    const { clock, press, isOn, note, speech } = rowOf(engine);
+    const speak = engine.speak;
+
+    engine.speak = function speakAndEnd(one) {
+      speak.call(this, one);
+
+      if (isAtOnce) {
+        one.onend();
+      }
+    };
+    press();
+
+    if (!isAtOnce) {
+      clock.pass(50);
+      engine.said.at(-1).onend();
+    }
+
+    assert.deepEqual([isOn(), speech.problem()], [false, 'silent'], `at once: ${isAtOnce}`);
+    assert.match(note(), /die Stimme hat nicht angefangen/);
+    clock.pass(20000);
+    assert.equal(engine.said.length, 1);
+  }
+
+  // a very short word: over before the first look, and the browser told only of its end
+  const engine = engineOf([voice('de-DE')]);
+  const { clock, press, isOn, note, speech } = rowOf(engine);
+
+  press();
+  clock.pass(100);
+  engine.end();
+  assert.deepEqual([isOn(), note(), speech.problem()], [false, '', null]);
+
+  // it took the word, fell silent and told nothing: what it said at once is not enough
+  press();
+  engine.speaking = false;
+  clock.pass(2500);
+  assert.match(note(), /die Stimme hat nicht angefangen/);
+
+  // the beginning alone is enough, whatever the engine says of itself
+  engine.isDeaf = true;
+  press();
+  engine.said.at(-1).onstart();
+  engine.said.at(-1).onend();
+  assert.deepEqual([isOn(), note(), speech.problem()], [false, '', null]);
 });
 
 test('the browser\'s own error is shown by its name; a word that was only stopped is no fault', () => {
@@ -441,10 +492,18 @@ test('one line for each state in which nothing can be said, none while it can or
     assert.equal(lineOf(state), null, state);
   }
 
-  const lines = ['net', 'none', 'empty', 'absent'].map(state => textOf(lineOf(state)));
+  const lines = ['net', 'unsure', 'none', 'empty', 'absent'].map(state => textOf(lineOf(state)));
 
-  assert.equal(new Set(lines).size, 4);
+  assert.equal(new Set(lines).size, 5);
   lines.forEach(line => assert.match(line, /^Kein Ton: .+\. Mehr$/));
   assert.equal(soundLine(undefined), null);
   assert.match(textOf(soundTile(createSpeech(engineOf([])))), /Ich suche eine deutsche Stimme …/);
+
+  const tileOf = state => textOf(soundTile({ state: () => state, canSpeak: () => false, voiceName: () => '', problem: () => null }));
+
+  for (const state of ['net', 'unsure', 'none', 'empty', 'absent']) {
+    assert.doesNotMatch(tileOf(state), /undefined/, state);
+  }
+
+  assert.match(tileOf('unsure'), /sagt aber nicht, ob sie ohne Internet spricht/);
 });

@@ -7,6 +7,7 @@ import { h } from './ui.js';
 /** one short line for each state of the voice in which nothing can be said */
 const WHY = {
   net: 'dieser Browser hat nur eine deutsche Stimme aus dem Internet.',
+  unsure: 'der Browser sagt nicht, ob seine deutsche Stimme ohne Internet spricht.',
   none: 'dieses Gerät hat keine deutsche Stimme.',
   empty: 'der Browser nennt keine Stimme.',
   absent: 'dieser Browser kann nicht vorlesen.',
@@ -16,6 +17,7 @@ const WHY = {
 const MORE = {
   waiting: 'Ich suche eine deutsche Stimme …',
   net: 'Dieser Browser hat nur eine deutsche Stimme aus dem Internet. Deine Wörter gingen damit an einen fremden Server, darum bleibt sie aus, und bei den Wörtern steht kein ▶.',
+  unsure: 'Der Browser hat eine deutsche Stimme, sagt aber nicht, ob sie ohne Internet spricht. Vielleicht gingen deine Wörter damit an einen fremden Server, darum bleibt sie aus, und bei den Wörtern steht kein ▶.',
   none: 'Dieses Gerät hat keine deutsche Stimme, darum steht bei den Wörtern kein ▶. Du kannst eine laden: in den Einstellungen des Geräts, bei der Sprachausgabe.',
   empty: 'Der Browser nennt gerade keine Stimme. Lade die Seite neu.',
   absent: 'Dieser Browser kann nicht vorlesen. Nimm einen anderen Browser.',
