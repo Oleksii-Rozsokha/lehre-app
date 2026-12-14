@@ -137,8 +137,9 @@ export const openBrowser = ({ form = 'rows' } = {}) => {
   const files = new Map();
   /** network: 'ok' · 'offline' · writing: 'ok' or the status a PUT is answered with · hold: a promise
    *  for the GETs or the PUTs: what is asked now is done now, but its answer arrives when that resolves ·
-   *  lost: files the listing names and nobody can read */
-  const github = { network: 'ok', writing: 'ok', hold: { GET: null, PUT: null }, lost: new Set() };
+   *  lost: files the listing names and nobody can read · unnamed: files that are there and the listing, a
+   *  little old, does not name yet */
+  const github = { network: 'ok', writing: 'ok', hold: { GET: null, PUT: null }, lost: new Set(), unnamed: new Set() };
 
   globalThis.localStorage = {
     getItem: key => items.get(key) ?? null,
@@ -234,7 +235,7 @@ export const openBrowser = ({ form = 'rows' } = {}) => {
     }
 
     if (door === 'git/trees') {
-      const tree = [...now].map(([one, text]) => ({ path: one, type: 'blob', sha: shaOf(text) }));
+      const tree = [...now].filter(([one]) => !github.unnamed.has(one)).map(([one, text]) => ({ path: one, type: 'blob', sha: shaOf(text) }));
 
       return answer(200, { sha: 'tree', tree: [...tree, { path: 'days', type: 'tree', sha: 'x' }], truncated: false });
     }

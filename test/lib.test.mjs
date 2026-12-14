@@ -410,6 +410,7 @@ import {
   dropCache,
   folderSource,
   githubSource,
+  isListed,
   loadBase,
   loadDay,
   loadGrammar,
@@ -590,6 +591,11 @@ test('base: with a book of marks only what comes after it is read; the rows tell
 
   assert.equal(base.isCounted, true);
   assert.deepEqual([...read].sort(), ['answers/2031-03-09/a-b1.jsonl', 'chat/2031-03-09.jsonl', 'grading/2031-03-01.json', 'marks/2031-03-08.json', 'vocabulary.json']);
+  // a file the page has sent and the PC has moved into a closed day: not read, and known by its name
+  assert.deepEqual(
+    ['answers/2031-03-08/b-b1.jsonl', 'answers/2031-03-09/a-b1.jsonl', 'answers/2031-03-09/b-b1.jsonl'].map(path => isListed(base, path)),
+    [true, true, false],
+  );
   assert.equal((await loadBase(sourceOf({ ...files, 'vocabulary.json': ROWS }))).isCounted, false);
   assert.equal((await loadBase(sourceOf({ 'vocabulary.json': COUNTED }))).isCounted, true, 'no book: still the counted form, and an error when the marks are asked');
 
@@ -682,7 +688,7 @@ test('base: the copy kept in the browser comes back; a refused, broken or older 
   dropCache(storage);
   assert.equal(readCache(storage), null);
 
-  for (const other of ['{"v":2,"base":{"words":[]}}', '{"v":3}', '{"v":3,"paths":[],"files":{"vocabulary.json":{"sha":"s","text":"{"}}}', 'not json', 'null']) {
+  for (const other of ['{"v":2,"base":{"words":[]}}', JSON.stringify({ v: 2, paths: base.paths, files: base.files }), '{"v":3}', '{"v":3,"paths":[],"files":{"vocabulary.json":{"sha":"s","text":"{"}}}', 'not json', 'null']) {
     items.set('lehre:base', other);
     assert.equal(readCache(storage), null, other);
   }

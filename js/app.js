@@ -2,7 +2,7 @@
 // views/; the rules they show are in lib/.
 
 import { createAnswers, memoryStorage, sendWaiting } from '../lib/answers.js';
-import { dropCache, folderSource, githubSource, loadBase, readCache, saveCache, withFile } from '../lib/base.js';
+import { dropCache, folderSource, githubSource, isListed, loadBase, readCache, saveCache, withFile } from '../lib/base.js';
 import { createChoice } from '../lib/choice.js';
 import { courseOf, currentBook } from '../lib/course.js';
 import { createClient } from '../lib/github.js';
@@ -116,7 +116,7 @@ const load = async () => {
   const run = (app.run += 1);
 
   const { memo } = app;
-  // these are on GitHub before the load begins: what it finds of them is the truth
+  // these are on GitHub before the load begins: where it finds them now is the truth
   const before = [...memo.sent.keys()];
 
   app.status = 'loading';
@@ -129,7 +129,8 @@ const load = async () => {
       return;
     }
 
-    before.forEach(path => memo.sent.delete(path));
+    // GitHub's listing may be older than its own «yes» to a file: until it names the file, the page counts its own
+    before.filter(path => isListed(base, path)).forEach(path => memo.sent.delete(path));
     app.base = base;
     app.loadedAt = Date.now();
     app.stale = false;

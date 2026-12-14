@@ -463,7 +463,10 @@ test('a quiz sent while the base is being read: its words do not come back with 
   assert.equal(count(), before - 1);
 
   // the PC takes it in without a mark (a slip): the next reading brings the word back
-  files.delete(puts().at(-1).name);
+  const { name } = puts().at(-1);
+
+  files.set(name.replace('answers/', 'taken/'), files.get(name));
+  files.delete(name);
   await back();
   assert.equal(count(), before);
 });

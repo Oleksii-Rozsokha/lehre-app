@@ -426,13 +426,18 @@ const wordList = (context, plan) => {
  * «neu → ✓», «✓✓ · ohne Änderung»: where a mark moves with the answer (lib/mark-source.js). In the older
  * form of the base a word with no entry in his database has nowhere to show its mark, and the page says so.
  */
-const changeOf = (item, { words, marks }) => {
+const changeOf = ({ line }, item, { again = [] }, { base, marks }) => {
   if (!marks.isLive) {
-    return words.some(word => word.key === item.key) ? null : 'Note folgt';
+    return base.words.some(word => word.key === item.key) ? null : 'Note folgt';
   }
 
   if (marks.waiting.has(item.key)) {
     return 'wartet auf den PC';
+  }
+
+  // the chat has not judged the sentence yet; after an earlier answer of the day there is nothing to judge
+  if (gradeOf(line, base.grading).verdict === 'chat' && !again.includes(item.key)) {
+    return 'Note folgt';
   }
 
   const now = marks.of(item);
@@ -528,7 +533,7 @@ const result = context => {
     h(
       'section',
       { class: 'tile', 'aria-label': 'Deine Antworten' },
-      h('ol', { class: 'words drag-y', tabindex: '0' }, run.answers.map((answer, index) => resultRow(answer, run.items[index], base.grading, changeOf(run.items[index], { words: base.words, marks: context.marks })))),
+      h('ol', { class: 'words drag-y', tabindex: '0' }, run.answers.map((answer, index) => resultRow(answer, run.items[index], base.grading, changeOf(answer, run.items[index], run, context)))),
     ),
   ];
 };

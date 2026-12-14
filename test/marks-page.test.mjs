@@ -60,6 +60,9 @@ test('the marks stand in the book, not in the rows; a book word with no entry of
   assert.deepEqual(pills(), { 'der Zwirbel, -': '●○○', verknörzen: 'neu', 'die Zwunge, -n': 'neu', 'das Glimmerhäuschenfenster, -': '○○○', glimmerig: '●○○', 'die Schnöpfe, -n': '●●○', brölen: '○○○' });
   assert.match(text(), /7Wörter in Hier! A2\.1 · 2 neu, noch nicht in deiner Datenbank/);
   assert.match(text(), /Lerne ich 3/);
+  await go('#/quiz/lektion/a2-1/2');
+  assert.deepEqual(withClass('asked__one').map(textOf), ['1віконце блискучого будиночка', '2блискучкуватий'], 'a book word with a mark is not «neu» here either');
+  await go('#/woerter');
 });
 
 test('right after a batch, with no network: the new marks stand in the result and in the Wörterbuch', async () => {
@@ -105,6 +108,94 @@ test('sent: nothing is promised any more, the marks stay, and the next visit cou
   assert.deepEqual(pills(), before, 'another device');
 });
 
+test('a listing older than the file just sent: the marks do not fall back; then the PC moves the file', async () => {
+  const anHourLater = async () => {
+    clock += 61 * 60 * 1000;
+    handlers.visibilitychange();
+    await settle();
+  };
+  const answered = () => [...files.keys()].filter(name => /^(answers|taken)\//.test(name));
+
+  files.set('days/2099-01-01.json', JSON.stringify(['die Mönze']));
+  await visit('one word');
+  await go('#/quiz/tag');
+
+  const before = answered();
+
+  button('Quiz starten').listeners.click();
+  type('answer', 'die Mönze');
+  submit();
+  submit();
+  button('Beenden').listeners.click();
+  await settle();
+
+  const [sent] = answered().filter(name => !before.includes(name));
+  const mark = async () => {
+    await go('#/woerter');
+    button('L1 Flurb und Mönze').listeners.click();
+
+    return pills()['die Mönze, -n'];
+  };
+
+  assert.equal(await mark(), '●○○', 'it was a ✗');
+  github.unnamed.add(sent);
+  await anHourLater();
+  assert.equal(await mark(), '●○○', 'GitHub has said yes to the file, and its listing does not name it yet');
+  await anHourLater();
+  assert.equal(await mark(), '●○○', 'nor at the next reading');
+  github.unnamed.clear();
+  await anHourLater();
+  assert.equal(await mark(), '●○○');
+
+  // from here on the listing is the truth: what it no longer names is not counted from memory
+  const text = files.get(sent);
+
+  files.delete(sent);
+  await anHourLater();
+  assert.equal(await mark(), '✗');
+  files.set(sent.replace('answers/', 'taken/'), text);
+  await anHourLater();
+  assert.equal(await mark(), '●○○', 'moved by the PC, it counts the same');
+  files.delete(sent.replace('answers/', 'taken/'));
+  files.delete('days/2099-01-01.json');
+  await visit('moved');
+});
+
+test('a sentence only the chat can judge: its mark is promised, not called unchanged; after the chat it stands there', async () => {
+  const key = 'Ich hätte gern einen Flurb.';
+  const ask = async () => {
+    await go('#/quiz/tag');
+    button('Quiz starten').listeners.click();
+    type('answer', 'Ich will einen Flurb.');
+    submit();
+    type('answer', key);
+    submit();
+    await settle();
+  };
+
+  files.set('days/2099-01-01.json', JSON.stringify([key]));
+  await visit('sentence');
+  await ask();
+  assert.deepEqual(changes(), { 'Я хотів би флурб.': 'Note folgt' });
+  button('Beenden').listeners.click();
+  await settle();
+
+  files.set(`chat/${TODAY}.jsonl`, `${JSON.stringify({ t: '23:59:58', key, res: 'ok', by: 'chat' })}\n`);
+  await visit('judged');
+  await go('#/woerter');
+  button('Tag').listeners.click();
+  await settle();
+  assert.deepEqual(pills(), { [key]: '●○○' });
+  await ask();
+  assert.deepEqual(changes(), { 'Я хотів би флурб.': '✓ · ohne Änderung' }, 'a second answer of the day: nothing is left to judge');
+  button('Beenden').listeners.click();
+  await settle();
+  files.delete('days/2099-01-01.json');
+  files.delete(`chat/${TODAY}.jsonl`);
+  [...files.keys()].filter(name => name.startsWith('answers/') && files.get(name).includes(key)).forEach(name => files.delete(name));
+  await visit('before the chat');
+});
+
 test('a second answer of the day moves nothing, and the page says so; the queue leaves the word out', async () => {
   await go('#/quiz');
   assert.match(text(), /22Wörter · 6 ohne Note/);
@@ -143,6 +234,66 @@ test('the chat\'s mark counts; an answer of a day that is closed waits, is shown
   assert.equal(pills()['die Mönze, -n'], '●○○', 'the newest book, not the first');
   await go('#/quiz/alle');
   assert.match(text(), /alle 19 Wörter deiner Datenbank/, 'without the two that wait and the one the chat has marked');
+
+  // a Lektion asks every word: the waiting ones too, and they stay so
+  await go('#/quiz/lektion/a1-1/2');
+  button('Quiz starten').listeners.click();
+  answer({ крапфель: 'das Krapfel', трулерих: 'der Trullerich', кньорцати: 'knörzen', шлюмпний: 'schlumpig' });
+  await settle();
+  assert.deepEqual(new Set(Object.values(changes())), new Set(['wartet auf den PC']));
+  button('Beenden').listeners.click();
+  await settle();
+  // in a Lektion where one word waits it comes last, after the learned ones
+  files.set(`answers/${YESTERDAY}/late.jsonl`, late.split('\n').filter(line => line.includes('"das Krapfel"')).join('\n'));
+  [...files.keys()].filter(name => name.startsWith(`answers/${TODAY}/`)).forEach(name => files.delete(name));
+  await visit('one waits');
+  await go('#/quiz/lektion/a1-1/2');
+  button('Quiz starten').listeners.click();
+
+  const order = [];
+
+  for (let left = 4; left > 0; left -= 1) {
+    order.push(textOf(withClass('quiz__prompt')[0]));
+    button('Weiß nicht').listeners.click();
+    type('answer', textOf(withClass('quiz__form')[0]).split(',')[0]);
+    submit();
+  }
+
+  assert.equal(order.at(-1), 'крапфель');
+  await settle();
+  button('Beenden').listeners.click();
+  await settle();
+  [...files.keys()].filter(name => name.startsWith('answers/')).forEach(name => files.delete(name));
+});
+
+test('past midnight on an open page: yesterday\'s answers no longer hold the words back', async () => {
+  const key = 'Flurbistan';
+  const RealDate = Date;
+  const chat = files.get(`chat/${TODAY}.jsonl`);
+  const asks = () => Number(/alle (\d+) Wörter deiner Datenbank/.exec(text())[1]);
+
+  files.set(`chat/${TODAY}.jsonl`, `${JSON.stringify({ t: '12:00:00', key, res: 'ok', by: 'chat' })}\n`);
+  await visit('evening');
+  await go('#/quiz/alle');
+
+  const before = asks();
+
+  globalThis.Date = class extends RealDate {
+    constructor(...parts) {
+      super(...(parts.length ? parts : [new RealDate().getTime() + 24 * 60 * 60 * 1000]));
+    }
+  };
+
+  try {
+    await go('#/quiz');
+    await go('#/quiz/alle');
+    assert.equal(asks(), before + 1);
+  } finally {
+    globalThis.Date = RealDate;
+  }
+
+  files.set(`chat/${TODAY}.jsonl`, chat);
+  await visit('morning');
 });
 
 test('a file the listing names and nobody can read: its name, no words, no marks; then it is there again', async () => {
