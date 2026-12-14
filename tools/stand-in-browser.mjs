@@ -186,11 +186,15 @@ export const openBrowser = ({ form = 'rows' } = {}) => {
   };
 
   const disk = demoRepository(form);
+  /** sha → { name, text } of every text a listing has ever named: git forgets none, an older listing can still be read */
+  const texts = new Map();
   /** the repository now: demo/, and over it what a test or the page has put there */
   const repository = () => {
-    const now = new Map([...disk, ...files]);
+    const now = new Map([...new Map([...disk, ...files])].filter(([, text]) => text !== null));
 
-    return new Map([...now].filter(([, text]) => text !== null));
+    now.forEach((text, name) => texts.set(shaOf(text), { name, text }));
+
+    return now;
   };
 
   const serve = (url, options) => {
@@ -203,7 +207,7 @@ export const openBrowser = ({ form = 'rows' } = {}) => {
       door === 'git/trees'
         ? 'the listing'
         : door === 'git/blobs'
-          ? ([...now].find(([, text]) => shaOf(text) === rest)?.[0] ?? rest)
+          ? (texts.get(rest)?.name ?? rest)
           : asked
             ? decodeURIComponent(rest)
             : url.replace(/^demo\//, '');
@@ -245,7 +249,7 @@ export const openBrowser = ({ form = 'rows' } = {}) => {
     }
 
     const onDisk = path.join(root, 'demo', name);
-    const text = asked ? now.get(name) : fs.existsSync(onDisk) ? fs.readFileSync(onDisk, 'utf8') : undefined;
+    const text = door === 'git/blobs' ? texts.get(rest)?.text : asked ? now.get(name) : fs.existsSync(onDisk) ? fs.readFileSync(onDisk, 'utf8') : undefined;
 
     if (text === undefined) {
       return answer(404, { message: 'Not Found' });
