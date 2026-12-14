@@ -434,7 +434,7 @@ test('an answer to an older load that comes after a newer one changes nothing', 
 
     await arrive();
     assert.match(status(), /Verbunden · 21 Wörter geladen\./, `the older load, ${network}`);
-    assert.equal(kept('lehre:base').base.words.length, 21);
+    assert.equal(JSON.parse(kept('lehre:base').files['vocabulary.json'].text).length, 21);
   }
 });
 
@@ -492,7 +492,7 @@ test('another account while answers are on their way: they arrive, and the new o
   await arrive();
   assert.match(puts().at(-1).url, /\/lehre-other\/contents\/answers\/2031-04-03\/x\.jsonl$/);
   assert.equal(items.has('lehre:answers'), false);
-  assert.equal(mine.name in kept('lehre:base').base.answered, false, 'the old account\'s file is not noted under the new one');
+  assert.equal(mine.name in kept('lehre:base').files, false, 'the old account\'s file is not noted under the new one');
   await save('lehre-base');
 });
 

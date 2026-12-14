@@ -58,7 +58,7 @@ export const freshWordsView = () => ({
   panel: null,
 });
 
-const wordRow = (word, home, speech) => {
+const wordRow = (word, home, { speech, marks }) => {
   const article = articleOf(word);
   const sub = [word.forms, home].filter(Boolean).join(' · ');
   const speak = speakButton(speech, word);
@@ -83,7 +83,7 @@ const wordRow = (word, home, speech) => {
       ),
       h('span', { class: 'word__uk', lang: 'uk' }, word.uk),
     ),
-    markPill(word),
+    markPill(word, marks.waiting.has(word.key)),
   );
 };
 
@@ -141,7 +141,7 @@ const ofOneDay = ({ base, source, memo, rerender }, day) => {
 };
 
 export const wordsView = context => {
-  const { base, choice, memo, rerender, shelf, speech } = context;
+  const { base, choice, memo, rerender, shelf } = context;
   const view = memo.words;
   const chosen = choice.of(shelf.levels);
   const isDay = view.mode === 'tag';
@@ -194,7 +194,7 @@ export const wordsView = context => {
     const stated = view.state === 'all' ? here.words : here.words.filter(word => stateOfWord(word) === view.state);
     const shown = sortWords(search(filterWords(stated, view), view.query), view.order);
     const keys = new Set(shown.map(word => word.key));
-    const row = word => wordRow(word, here.homeOf(word), speech);
+    const row = word => wordRow(word, here.homeOf(word), context);
 
     list.replaceChildren(
       ...(here.parts && view.order === 'book'
@@ -346,7 +346,7 @@ export const wordsView = context => {
           ORDERS.map(order => pill(orderName(order), view.order === order, pick({ order, panel: null }))),
         )
       : null,
-    soundLine(speech),
+    soundLine(context.speech),
     found,
   ];
 

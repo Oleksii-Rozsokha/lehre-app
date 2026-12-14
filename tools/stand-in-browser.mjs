@@ -1,8 +1,9 @@
 // A stand-in browser for the tests of the page's wiring (test/app.test.mjs, test/quiz-page.test.mjs):
-// a document, a storage, and GitHub's contents API over demo/ on disk. No network, no real browser.
+// a document, a storage, and GitHub's answers (the listing, a file by its sha or its path, a new file) over demo/ on disk. No network, no real browser.
 // (It lives in tools/: `node --test test/` runs every file of test/ as a test.)
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,8 +95,38 @@ const answer = (status, body) => ({
   text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
 });
 
-/** Puts the stand-ins into place of the browser's own; returns the test's hands and eyes. */
-export const openBrowser = () => {
+const shaOf = text => createHash('sha1').update(text).digest('hex');
+
+/**
+ * demo/ as a repository: path → text. form «counted» = as it lies, the marks in a book of their own ·
+ * «rows» = the older form: each mark in its word's row, the switches in grading.json.
+ */
+export const demoRepository = form => {
+  const folder = path.join(root, 'demo');
+  const names = JSON.parse(fs.readFileSync(path.join(folder, 'index.json'), 'utf8'));
+  const files = new Map(names.filter(name => name !== 'index.json').map(name => [name, fs.readFileSync(path.join(folder, name), 'utf8')]));
+
+  if (form === 'rows') {
+    const of = kind => [...files.keys()].find(name => name.startsWith(`${kind}/`));
+    const marks = JSON.parse(files.get(of('marks')));
+
+    for (const name of ['vocabulary.json', 'instructions.json']) {
+      files.set(name, JSON.stringify(JSON.parse(files.get(name)).map(row => ({ ...row, mark: marks[row.key] ?? '' }))));
+    }
+
+    files.set('grading.json', files.get(of('grading')));
+    files.delete(of('grading'));
+    files.delete(of('marks'));
+  }
+
+  return files;
+};
+
+/**
+ * Puts the stand-ins into place of the browser's own; returns the test's hands and eyes.
+ * @param {{ form?: 'rows' | 'counted' }} [options] the form of the repository (demoRepository)
+ */
+export const openBrowser = ({ form = 'rows' } = {}) => {
   const rail = element('nav');
   const main = element('main');
   const items = new Map();
@@ -105,8 +136,9 @@ export const openBrowser = () => {
    *  null = a file of demo/ that is gone */
   const files = new Map();
   /** network: 'ok' · 'offline' · writing: 'ok' or the status a PUT is answered with · hold: a promise
-   *  for the GETs or the PUTs: what is asked now is done now, but its answer arrives when that resolves */
-  const github = { network: 'ok', writing: 'ok', hold: { GET: null, PUT: null } };
+   *  for the GETs or the PUTs: what is asked now is done now, but its answer arrives when that resolves ·
+   *  lost: files the listing names and nobody can read */
+  const github = { network: 'ok', writing: 'ok', hold: { GET: null, PUT: null }, lost: new Set() };
 
   globalThis.localStorage = {
     getItem: key => items.get(key) ?? null,
@@ -152,35 +184,28 @@ export const openBrowser = () => {
     scrollTo: () => {},
   };
 
-  /** the names in a folder, those of demo/ and those laid over it: [{ name, type }] */
-  const listed = folder => {
-    const onDisk = path.join(root, 'demo', folder);
-    const names = new Map(
-      fs.existsSync(onDisk)
-        ? fs.readdirSync(onDisk).filter(name => name !== 'index.json').map(name => [name, 'file'])
-        : [],
-    );
+  const disk = demoRepository(form);
+  /** the repository now: demo/, and over it what a test or the page has put there */
+  const repository = () => {
+    const now = new Map([...disk, ...files]);
 
-    for (const [name, text] of files) {
-      if (text === null) {
-        names.delete(name.slice(folder.length + 1));
-      } else if (name.startsWith(`${folder}/`)) {
-        const rest = name.slice(folder.length + 1).split('/');
-
-        names.set(rest[0], rest.length > 1 ? 'dir' : 'file');
-      }
-    }
-
-    // a folder's sha changes with its files, as git's does
-    const shaOf = name => [...files.keys()].filter(one => one.startsWith(`${folder}/${name}/`)).sort().join();
-
-    return [...names].map(([name, type]) => ({ name, type, sha: type === 'dir' ? shaOf(name) : 'sha' }));
+    return new Map([...now].filter(([, text]) => text !== null));
   };
 
   const serve = (url, options) => {
-    const asked = /^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/contents\/(.+)$/.exec(url);
-    const name = asked ? decodeURIComponent(asked[3]) : url.replace(/^demo\//, '');
+    const asked = /^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/(contents|git\/trees|git\/blobs)\/([^?]+)(\?.*)?$/.exec(url);
+    const [, owner, , door, rest] = asked ?? [];
+    const now = asked ? repository() : null;
     const method = options.method ?? 'GET';
+    // a file asked for by its sha stands in the list of requests under its path, the listing as «the listing»
+    const name =
+      door === 'git/trees'
+        ? 'the listing'
+        : door === 'git/blobs'
+          ? ([...now].find(([, text]) => shaOf(text) === rest)?.[0] ?? rest)
+          : asked
+            ? decodeURIComponent(rest)
+            : url.replace(/^demo\//, '');
 
     requests.push({ method, url, name, key: options.headers?.Authorization ?? null, body: options.body });
 
@@ -188,7 +213,7 @@ export const openBrowser = () => {
       throw new TypeError('Failed to fetch');
     }
 
-    if (asked?.[1] === 'other') {
+    if (owner === 'other') {
       return answer(401, { message: 'Bad credentials' });
     }
 
@@ -197,31 +222,37 @@ export const openBrowser = () => {
         return answer(github.writing, { message: 'refused' });
       }
 
-      if (typeof files.get(name) === 'string') {
+      if (now.has(name)) {
         return answer(422, { message: 'Invalid request.\n\n"sha" wasn\'t supplied.' });
       }
 
-      files.set(name, Buffer.from(JSON.parse(options.body).content, 'base64').toString('utf8'));
+      const text = Buffer.from(JSON.parse(options.body).content, 'base64').toString('utf8');
 
-      return answer(201, { content: { sha: 'new' }, commit: { sha: 'commit' } });
+      files.set(name, text);
+
+      return answer(201, { content: { sha: shaOf(text) }, commit: { sha: 'commit' } });
     }
 
-    const file = path.join(root, 'demo', name);
-    const isOnDisk = fs.existsSync(file) && fs.statSync(file).isFile();
-    const text = asked && files.has(name) ? files.get(name) : isOnDisk ? fs.readFileSync(file, 'utf8') : null;
+    if (door === 'git/trees') {
+      const tree = [...now].map(([one, text]) => ({ path: one, type: 'blob', sha: shaOf(text) }));
 
-    if (text !== null) {
-      return answer(
-        200,
-        asked
-          ? { type: 'file', encoding: 'base64', sha: 'sha', size: 1, content: Buffer.from(text).toString('base64') }
-          : text,
-      );
+      return answer(200, { sha: 'tree', tree: [...tree, { path: 'days', type: 'tree', sha: 'x' }], truncated: false });
     }
 
-    const inside = asked ? listed(name) : [];
+    if (github.lost.has(name)) {
+      return answer(404, { message: 'Not Found' });
+    }
 
-    return inside.length ? answer(200, inside) : answer(404, { message: 'Not Found' });
+    const onDisk = path.join(root, 'demo', name);
+    const text = asked ? now.get(name) : fs.existsSync(onDisk) ? fs.readFileSync(onDisk, 'utf8') : undefined;
+
+    if (text === undefined) {
+      return answer(404, { message: 'Not Found' });
+    }
+
+    const content = Buffer.from(text).toString('base64');
+
+    return answer(200, !asked ? text : { ...(door === 'contents' ? { type: 'file' } : {}), encoding: 'base64', sha: shaOf(text), size: 1, content });
   };
 
   globalThis.fetch = async (url, options = {}) => {

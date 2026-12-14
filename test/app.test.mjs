@@ -51,7 +51,7 @@ test('a save keeps the key and reads the base from his repository with it', asyn
   assert.equal(items.get('lehre:token'), 'KEY-ONE');
   assert.match(status(), /Verbunden · 22 Wörter geladen\./);
   assert.ok(requests.length >= 5);
-  assert.ok(requests.every(one => one.url.startsWith('https://api.github.com/repos/someone/lehre-base/contents/')));
+  assert.ok(requests.every(one => one.url.startsWith('https://api.github.com/repos/someone/lehre-base/')));
   assert.ok(requests.every(one => one.key === 'Bearer KEY-ONE'));
   assert.ok(items.get('lehre:base').includes('der Flurb'), 'the copy for the next visit');
 
