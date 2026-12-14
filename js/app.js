@@ -46,7 +46,7 @@ const storage = (() => {
 /** level, book, Lektion: one choice for the Wörterbuch and the Quiz, kept in this browser */
 const choice = createChoice(storage);
 
-/** a German voice of this device, if it has one */
+/** a German voice of this device, or why there is none */
 const speech = createSpeech(window.speechSynthesis, () => render());
 
 const freshMemo = () => ({
@@ -495,6 +495,8 @@ document.addEventListener('visibilitychange', () => {
   }
 
   send();
+  // a voice may have been loaded meanwhile, in the device's own settings
+  speech.look();
 
   if (app.source && !app.settings.demo && app.status !== 'loading' && Date.now() - app.loadedAt > OLD_MS) {
     load();

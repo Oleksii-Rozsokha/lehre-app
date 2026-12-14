@@ -9,8 +9,11 @@ import { fileURLToPath } from 'node:url';
 
 export const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+const adopt = (parent, nodes) => nodes.forEach(node => typeof node === 'object' && (node.parent = parent));
+
 const element = tag => ({
   tag,
+  parent: null,
   className: '',
   attributes: {},
   listeners: {},
@@ -36,7 +39,18 @@ const element = tag => ({
     this.listeners[name] = listener;
   },
   append(...nodes) {
+    adopt(this, nodes);
     this.children.push(...nodes);
+  },
+  after(node) {
+    node.remove();
+    adopt(this.parent, [node]);
+    this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, node);
+  },
+  remove() {
+    if (this.parent?.children.includes(this)) {
+      this.parent.removeChild(this);
+    }
   },
   removeChild(node) {
     this.children.splice(this.children.indexOf(node), 1);
@@ -46,6 +60,7 @@ const element = tag => ({
       this.removeChild(node);
     }
 
+    adopt(this, [node]);
     this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, node);
   },
   classList: { add() {}, remove() {} },
@@ -53,6 +68,7 @@ const element = tag => ({
   clientWidth: 300,
   scrollLeft: 0,
   replaceChildren(...nodes) {
+    adopt(this, nodes);
     this.children = nodes;
   },
   set textContent(text) {

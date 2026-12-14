@@ -1,7 +1,6 @@
 // Small parts every screen uses. Elements are built with textContent only: no text of the base
 // is ever read as HTML.
 
-import { spokenOf } from '../lib/speech.js';
 import { stateOfWord } from '../lib/words.js';
 
 /** h('a', { class: 'chip', href: '#/x', onclick: fn }, 'text', child) */
@@ -147,30 +146,6 @@ export const keepChosenInView = root => {
       row.scrollLeft = Math.max(0, chosen.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2);
     }
   }
-};
-
-/** The ▶ beside a word, or null on a device with no German voice: a dead button is worse than none. */
-export const speakButton = (speech, word) => {
-  if (!speech?.canSpeak()) {
-    return null;
-  }
-
-  const text = spokenOf(word);
-  const onState = isOn => {
-    button.className = `speak${isOn ? ' speak--on' : ''}`;
-    button.setAttribute('aria-pressed', String(isOn));
-  };
-  const button = h('button', {
-    type: 'button',
-    'aria-label': `Anhören: ${text}`,
-    // the field keeps the focus, and with it the phone's keyboard
-    onmousedown: event => event.preventDefault(),
-    onclick: () => speech.toggle(text, onState),
-  }, h('span', { class: 'speak__sign', 'aria-hidden': 'true' }));
-
-  onState(false);
-
-  return button;
 };
 
 /** A file of the base that is there and cannot be used; its whole reason stands folded under it. */

@@ -2,7 +2,8 @@
 // a field that is built anew would drop the phone's keyboard after every answer.
 
 import { answerRun, currentItem, gradeOf, isRetyped } from '../../lib/quiz.js';
-import { h, speakButton } from '../ui.js';
+import { speakButton } from '../sound.js';
+import { h } from '../ui.js';
 
 /** a second press this soon after the answer is the same press doubled: it must not skip the right form */
 const GUARD_MS = 400;

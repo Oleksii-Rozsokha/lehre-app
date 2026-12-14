@@ -15,7 +15,8 @@ import {
   stateOfWord,
 } from '../../lib/words.js';
 import { bookRow } from '../picker.js';
-import { errorTile, h, markPill, problemTile, speakButton, stateTile } from '../ui.js';
+import { soundLine, speakButton } from '../sound.js';
+import { errorTile, h, markPill, problemTile, stateTile } from '../ui.js';
 
 export const GROUP_NAMES = {
   noun: 'Nomen',
@@ -345,6 +346,7 @@ export const wordsView = context => {
           ORDERS.map(order => pill(orderName(order), view.order === order, pick({ order, panel: null }))),
         )
       : null,
+    soundLine(speech),
     found,
   ];
 
