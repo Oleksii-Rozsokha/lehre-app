@@ -408,6 +408,67 @@ test('sending: one file after another; each leaves the browser only when GitHub 
   assert.equal(sent.length, 2);
 });
 
+test('sent: kept beside until a listing names it, for a day at most, each repository for itself', async () => {
+  const real = Date.now;
+  const items = new Map();
+  const storage = { getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, value), removeItem: key => items.delete(key) };
+  const day = 24 * 60 * 60 * 1000;
+  let clock = 1000;
+
+  Date.now = () => clock;
+
+  try {
+    const answers = createAnswers(storage);
+    const runs = [1, 2].map(batch => answered([entry('eins')], 1, { batch }));
+    const [one, two] = runs.map(run => filesOf(run)[0]);
+    const other = answered([entry('drei')], 1, { to: 'c/d', batch: 3 });
+    const pathsOf = list => list.map(file => file.path);
+
+    [...runs, other].forEach(answers.finishRun);
+    answers.settle(one.path);
+    // the same batch ended in another tab too, and sent once more
+    answers.finishRun(runs[0]);
+    answers.settle(one.path);
+    clock += 1000;
+    answers.settle(two.path);
+    answers.settle(filesOf(other)[0].path);
+    assert.deepEqual(answers.waiting('a/b'), []);
+    assert.deepEqual(pathsOf(answers.sent('a/b')), [one.path, two.path]);
+    assert.equal(answers.sent('a/b')[0].text, one.text);
+    assert.equal(answers.countAll(), 0, 'nothing of it is unsent');
+    assert.deepEqual(pathsOf(createAnswers(storage).sent('a/b')), [one.path, two.path], 'the next visit');
+
+    answers.forgetSent('a/b', path => path !== one.path);
+    assert.deepEqual(pathsOf(answers.sent('a/b')), [one.path]);
+    answers.forgetSent('a/b', () => false);
+    assert.deepEqual(pathsOf(answers.sent('a/b')), [one.path]);
+    assert.equal(answers.sent('c/d').length, 1, 'a listing of one repository says nothing of another');
+
+    clock = 1000 + day;
+    answers.forgetSent('a/b', () => false);
+    assert.deepEqual([answers.sent('a/b').length, answers.sent('c/d').length], [0, 1], 'a day with no listing that names it');
+    answers.forgetSent();
+    assert.equal(items.has('lehre:sent'), false);
+
+    // a browser that refuses now: what was sent moves into this visit's memory with the rest
+    const full = createAnswers({ ...storage, setItem: (key, value) => {
+      if (key === 'lehre:quiz') {
+        throw new Error('QuotaExceededError');
+      }
+
+      items.set(key, value);
+    } });
+
+    full.finishRun(runs[0]);
+    full.settle(one.path);
+    full.saveRun(answered([entry('vier'), entry('fünf')], 1));
+    assert.equal(full.isKept(), false);
+    assert.deepEqual(pathsOf(full.sent('a/b')), [one.path]);
+  } finally {
+    Date.now = real;
+  }
+});
+
 test('sending: a create refused with 422 is looked into: the same text there has arrived, anything else has not', async () => {
   const answers = createAnswers(memoryStorage());
   const refusal = new GitHubError('exists', 'Validation Failed');

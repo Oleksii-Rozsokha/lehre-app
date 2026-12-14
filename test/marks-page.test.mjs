@@ -47,6 +47,11 @@ const answer = replies => {
   }
 };
 const changes = () => Object.fromEntries(withClass('result').map(row => [textOf(all(row).find(node => node.className === 'result__uk')), textOf(all(row).find(node => node.className === 'result__change') ?? '')]));
+/** answers taken out of the repository by the test's hand: the browser's memory of them goes too */
+const takeOut = (isMeant = () => true) => {
+  [...files.keys()].filter(name => name.startsWith('answers/') && isMeant(name)).forEach(name => files.delete(name));
+  items.delete('lehre:sent');
+};
 const openLektion = async () => {
   await go('#/woerter');
   button('Hier! A1.1Buch').listeners.click();
@@ -161,6 +166,142 @@ test('a listing older than the file just sent: the marks do not fall back; then 
   await visit('moved');
 });
 
+/** one word of the day's quiz, answered and sent */
+const oneWord = async (key, typed = key) => {
+  files.set('days/2099-01-01.json', JSON.stringify([key]));
+  await visit(`one word ${key}`);
+  await go('#/quiz/tag');
+  button('Quiz starten').listeners.click();
+  type('answer', typed);
+  submit();
+
+  if (typed !== key) {
+    type('answer', key);
+    submit();
+  } else {
+    submit();
+  }
+
+  await settle();
+};
+const pillOf = async (lektion, word) => {
+  await go('#/woerter');
+  button(lektion).listeners.click();
+
+  return pills()[word];
+};
+
+test('closed and opened again before the listing names the sent file: the mark stands, the second answer is told', async () => {
+  const there = new Set(files.keys());
+
+  await oneWord('die Mönze');
+
+  const [sent] = [...files.keys()].filter(name => name.startsWith('answers/') && !there.has(name));
+
+  github.unnamed.add(sent);
+  button('Beenden').listeners.click();
+  await visit('again at once');
+  assert.equal(await pillOf('L1 Flurb und Mönze', 'die Mönze, -n'), '●○○', 'it was a ✗');
+  await go('#/quiz/tag');
+  button('Quiz starten').listeners.click();
+  type('answer', 'die Mönze');
+  submit();
+  assert.match(text(), /Heute schon beantwortet/);
+  labelled('Quiz beenden').listeners.click();
+  await settle();
+  assert.deepEqual(changes(), { мьонце: '✓ · ohne Änderung' });
+  assert.equal(JSON.parse(items.get('lehre:sent')).length, 2);
+
+  github.unnamed.clear();
+  await visit('named');
+  assert.equal(await pillOf('L1 Flurb und Mönze', 'die Mönze, -n'), '●○○');
+  assert.equal(items.has('lehre:sent'), false, 'named: the browser need not remember it');
+  takeOut(name => files.get(name).includes('"die Mönze"'));
+  await visit('without it');
+});
+
+test('a file sent while the base is being read: the next visit with no network still counts it', async () => {
+  let release;
+
+  files.set('days/2099-01-01.json', JSON.stringify(['die Mönze']));
+  await visit('slow 1');
+  await go('#/quiz/tag');
+  button('Quiz starten').listeners.click();
+  type('answer', 'die Mönze');
+  submit();
+  github.hold.GET = new Promise(resolve => {
+    release = resolve;
+  });
+  clock += 61 * 60 * 1000;
+  handlers.visibilitychange();
+  await settle();
+  // the listing was asked for without it
+  github.hold.GET = null;
+  submit();
+  await settle();
+  assert.match(status(), /Gesendet\./);
+  release();
+  await settle();
+  github.network = 'offline';
+  await visit('slow 2');
+  assert.match(text(), /Du siehst den Stand vom letzten Besuch/);
+  assert.doesNotMatch(text(), /Stand von /, 'said once');
+  assert.equal(await pillOf('L1 Flurb und Mönze', 'die Mönze, -n'), '●○○');
+  github.network = 'ok';
+  takeOut(name => files.get(name).includes('"die Mönze"'));
+  files.delete('days/2099-01-01.json');
+  await visit('slow 3');
+});
+
+test('a quiet reading that fails says of when the marks on the screen are; a question is left in peace', async () => {
+  const clockOf = time => `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
+  const old = clock;
+  const back = async () => {
+    clock += 61 * 60 * 1000;
+    handlers.visibilitychange();
+    await settle();
+  };
+  const hasLine = line => all(main).some(node => node.tag === 'p' && textOf(node) === line);
+
+  clock = new Date().getTime();
+
+  const now = new Date(clock);
+
+  await visit('clock');
+  await go('#/woerter');
+  assert.doesNotMatch(text(), /Stand von/);
+  github.network = 'offline';
+  await back();
+
+  for (const screen of ['woerter', 'quiz', 'grammatik', 'fortschritt']) {
+    await go(`#/${screen}`);
+    assert.ok(hasLine(`Stand von ${clockOf(now)}`), screen);
+  }
+
+  await go('#/quiz/lektion/a1-1/2');
+  button('Quiz starten').listeners.click();
+  assert.doesNotMatch(text(), /Stand von/, 'over a question the row would push the field down');
+  labelled('Quiz beenden').listeners.click();
+  await settle();
+  assert.ok(hasLine(`Stand von ${clockOf(now)}`));
+
+  github.network = 'ok';
+  await back();
+  assert.doesNotMatch(text(), /Stand von/);
+
+  // read on another day: the day stands there too
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+  clock = yesterday.getTime();
+  await visit('yesterday');
+  github.network = 'offline';
+  await back();
+  assert.ok(hasLine(`Stand von ${String(yesterday.getDate()).padStart(2, '0')}.${String(yesterday.getMonth() + 1).padStart(2, '0')}, ${clockOf(yesterday)}`), text().slice(0, 200));
+  github.network = 'ok';
+  clock = old;
+  await visit('clock back');
+});
+
 test('a sentence only the chat can judge: its mark is promised, not called unchanged; after the chat it stands there', async () => {
   const key = 'Ich hätte gern einen Flurb.';
   const ask = async () => {
@@ -192,7 +333,7 @@ test('a sentence only the chat can judge: its mark is promised, not called uncha
   await settle();
   files.delete('days/2099-01-01.json');
   files.delete(`chat/${TODAY}.jsonl`);
-  [...files.keys()].filter(name => name.startsWith('answers/') && files.get(name).includes(key)).forEach(name => files.delete(name));
+  takeOut(name => files.get(name).includes(key));
   await visit('before the chat');
 });
 
@@ -224,7 +365,7 @@ test('the chat\'s mark counts; an answer of a day that is closed waits, is shown
 
   files.set(`chat/${TODAY}.jsonl`, `${line}\n`);
   files.set(`marks/${YESTERDAY}.json`, JSON.stringify({ plimmen: '✓✓', 'die Mönze': '✓' }));
-  [...files.keys()].filter(name => name.startsWith('answers/')).forEach(name => files.delete(name));
+  takeOut();
   files.set(`answers/${YESTERDAY}/late.jsonl`, late);
   await visit(4);
   await openLektion();
@@ -245,7 +386,7 @@ test('the chat\'s mark counts; an answer of a day that is closed waits, is shown
   await settle();
   // in a Lektion where one word waits it comes last, after the learned ones
   files.set(`answers/${YESTERDAY}/late.jsonl`, late.split('\n').filter(line => line.includes('"das Krapfel"')).join('\n'));
-  [...files.keys()].filter(name => name.startsWith(`answers/${TODAY}/`)).forEach(name => files.delete(name));
+  takeOut(name => name.startsWith(`answers/${TODAY}/`));
   await visit('one waits');
   await go('#/quiz/lektion/a1-1/2');
   button('Quiz starten').listeners.click();
@@ -263,7 +404,7 @@ test('the chat\'s mark counts; an answer of a day that is closed waits, is shown
   await settle();
   button('Beenden').listeners.click();
   await settle();
-  [...files.keys()].filter(name => name.startsWith('answers/')).forEach(name => files.delete(name));
+  takeOut();
 });
 
 test('past midnight on an open page: yesterday\'s answers no longer hold the words back', async () => {

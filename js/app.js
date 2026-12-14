@@ -6,9 +6,10 @@ import { dropCache, folderSource, githubSource, isListed, loadBase, readCache, s
 import { createChoice } from '../lib/choice.js';
 import { courseOf, currentBook } from '../lib/course.js';
 import { createClient } from '../lib/github.js';
-import { localDay } from '../lib/grading.js';
+import { localDay, localTime } from '../lib/grading.js';
 import { markSource } from '../lib/mark-source.js';
 import { createSpeech } from '../lib/speech.js';
+import { dayLabel } from '../lib/words.js';
 import { listenForDrags } from './drag.js';
 import { levelCard } from './picker.js';
 import { forgetKey, readSettings, writeSettings } from './settings.js';
@@ -62,8 +63,6 @@ const freshMemo = () => ({
   shelf: null,
   /** the level has just changed: its books slide in once */
   isLevelFresh: false,
-  /** the files sent in this visit, { path: { text, sha } }: a load that began before may not know them */
-  sent: new Map(),
   /** { base, own, day, marks, marked }: the marks as last counted, and the base with them */
   counted: null,
 });
@@ -115,10 +114,6 @@ const routeOf = () => {
 const load = async () => {
   const run = (app.run += 1);
 
-  const { memo } = app;
-  // these are on GitHub before the load begins: where it finds them now is the truth
-  const before = [...memo.sent.keys()];
-
   app.status = 'loading';
   render();
 
@@ -129,8 +124,6 @@ const load = async () => {
       return;
     }
 
-    // GitHub's listing may be older than its own «yes» to a file: until it names the file, the page counts its own
-    before.filter(path => isListed(base, path)).forEach(path => memo.sent.delete(path));
     app.base = base;
     app.loadedAt = Date.now();
     app.stale = false;
@@ -138,6 +131,8 @@ const load = async () => {
     app.error = null;
 
     if (!app.settings.demo) {
+      // GitHub's listing may be older than its own «yes» to a file: until it names the file, the page counts its own
+      answers.forgetSent(target(), path => isListed(base, path));
       saveCache(storage, base);
       // what an earlier visit left
       send();
@@ -172,8 +167,6 @@ const send = async () => {
     answers,
     to,
     onSent: ({ path, text, sha }) => {
-      memo.sent.set(path, { text, sha });
-
       // another connection may have come meanwhile: its copy of the base is not this one's
       if (memo === app.memo && app.base) {
         app.base = withFile(app.base, path, { text, sha });
@@ -244,6 +237,8 @@ const actions = {
     const unsent = answers.countAll();
 
     dropCache(storage);
+    // they are on GitHub, and they are words of his
+    answers.forgetSent();
     app.settings = readSettings();
     app.notice = refused
       ? `Der Browser hat den Schlüssel nicht gelöscht: ${refused}`
@@ -320,7 +315,7 @@ const renderRail = current => {
  */
 const countedNow = kept => {
   const { base, memo } = app;
-  const own = [...[...memo.sent].map(([path, { text }]) => ({ path, text })), ...kept.waiting(target())];
+  const own = [...kept.sent(target()), ...kept.waiting(target())];
   const paths = own.map(({ path }) => path).join();
   const day = localDay(new Date());
 
@@ -383,6 +378,14 @@ const shelfOf = (base, kept) => {
   }
 
   return memo.shelf;
+};
+
+/** «Stand von 14:05», «Stand von 13.12, 21:40»: when the base on the screen was read, after a later reading failed. */
+const readAt = () => {
+  const then = new Date(app.loadedAt);
+  const day = localDay(then);
+
+  return `Stand von ${day === localDay(new Date()) ? '' : `${dayLabel(day)}, `}${localTime(then).slice(0, 5)}`;
 };
 
 /** What stands in place of a screen while there is no base to show. */
@@ -458,6 +461,10 @@ function render() {
       app.stale && app.status === 'loading' ? h('p', { class: 'muted small', role: 'status' }, 'Aktualisiere …') : null,
       app.stale && app.status === 'error'
         ? [h('p', { class: 'banner' }, 'Du siehst den Stand vom letzten Besuch.'), errorTile(app.error, { onRetry: load })]
+        : null,
+      // a quiet reading has failed (the settings say why); not over a question: the row would push the field down
+      !app.stale && app.status === 'error' && !(item.id === 'quiz' && app.memo.quiz.screen)
+        ? h('p', { class: 'muted small', role: 'status' }, readAt())
         : null,
       marks.problem && item.needsMarks
         ? [

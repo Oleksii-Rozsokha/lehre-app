@@ -348,6 +348,7 @@ test('× ends the batch: what is answered is written down, the rest stays in the
 });
 
 test('a key that may not write: the answers wait and the reason is said; «Schlüssel löschen» keeps them', async () => {
+  assert.equal(items.has('lehre:sent'), true, 'the quiz before this one');
   github.writing = 403;
   await start();
   pass();
@@ -363,6 +364,7 @@ test('a key that may not write: the answers wait and the reason is said; «Schl�
   assert.match(status(), /Noch nicht gesendete Antworten: 1\./);
   assert.equal(items.has('lehre:token'), false);
   assert.equal(kept('lehre:answers').length, 1);
+  assert.equal(items.has('lehre:sent'), false, 'what GitHub has, words of his all the same, goes with the key');
 
   // another repository does not get them; its own does, whatever the case of the name he types
   github.writing = 'ok';
